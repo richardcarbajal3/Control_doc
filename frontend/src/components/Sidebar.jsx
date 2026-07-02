@@ -1,34 +1,8 @@
-import { useEffect, useState } from 'react';
-
-// Sub-páginas del módulo de Análisis (Contratos), que antes vivían en su
-// propio sidebar interno (ver contratos/components/layout.tsx). Ese módulo
-// usa ruteo por hash (wouter + useHashLocation), así que basta con enlaces
-// nativos a `#/...` para navegar: el router del módulo escucha `hashchange`.
-const ANALISIS_SUBITEMS = [
-  { href: '/executive', label: 'Reporte Ejecutivo' },
-  { href: '/consolidated', label: 'Consolidado' },
-  { href: '/detail', label: 'Detalle Adendas' },
-  { href: '/daily-progress', label: 'Avance Diario' },
-  { href: '/kpis', label: 'Configurar KPIs' },
-];
-
-function useHashPath() {
-  const [path, setPath] = useState(() => window.location.hash.replace(/^#/, '') || '/');
-  useEffect(() => {
-    const onHash = () => setPath(window.location.hash.replace(/^#/, '') || '/');
-    window.addEventListener('hashchange', onHash);
-    return () => window.removeEventListener('hashchange', onHash);
-  }, []);
-  return path;
-}
-
 export default function Sidebar({
   sections, groups, group, tab, onSelectTab,
   currentUser, isAdmin, isOwner, onOpenOneDrive, onOpenSync, onLogout,
   collapsed, onToggleCollapsed,
 }) {
-  const hashPath = useHashPath();
-
   return (
     <aside className={`sidebar ${collapsed ? 'sidebar-collapsed' : ''}`}>
       <button
@@ -59,22 +33,11 @@ export default function Sidebar({
                   onClick={() => onSelectTab(key)}
                   title={collapsed ? sections[key].label : undefined}
                 >
-                  {collapsed && <span aria-hidden="true">{g.icon}</span>}
+                  {/* Colapsado: se muestra el icono propio de la hoja (o el del
+                      grupo como respaldo) para poder distinguirlas sin etiqueta. */}
+                  {collapsed && <span aria-hidden="true">{sections[key].icon || g.icon}</span>}
                   {!collapsed && sections[key].label}
                 </button>
-                {key === 'analisis' && tab === 'analisis' && !collapsed && (
-                  <div className="sidebar-subitems">
-                    {ANALISIS_SUBITEMS.map((s) => (
-                      <a
-                        key={s.href}
-                        href={`#${s.href}`}
-                        className={`sidebar-subitem ${hashPath === s.href ? 'sidebar-subitem-active' : ''}`}
-                      >
-                        {s.label}
-                      </a>
-                    ))}
-                  </div>
-                )}
               </div>
             ))}
           </div>

@@ -58,24 +58,43 @@ import { getRules } from './api/classificationRules';
 // secciones (Proyectos | Documentos | Otros). `SECTIONS` describe cada hoja
 // (etiqueta + rol requerido) y `NAV_GROUPS` define a qué grupo pertenece y en
 // qué orden aparece dentro del sidebar.
+// Cada hoja lleva su propio `icon`, que es lo que se ve cuando el sidebar está
+// colapsado (así se distinguen sin la etiqueta). El módulo de Análisis dejó de
+// ser un tab "Dashboard" con submenú: sus vistas (Ejecutivo, Consolidado, etc.)
+// ahora son hojas directas del grupo Proyectos. Cada `dash-*` monta el mismo
+// <ContratosApp/> y navega por hash a su ruta (ver DASH_TABS).
 const SECTIONS = {
-  // Proyectos
-  projects: { label: 'Proyectos' },
-  contracts: { label: 'Contratos' },
-  claims: { label: 'Claims' },
-  'change-orders': { label: 'Órd. Cambio' },
-  analisis: { label: 'Dashboard' },
+  // Proyectos (primero el Dashboard, luego las fichas maestras)
+  'dash-executive': { label: 'Reporte Ejecutivo', icon: '📈' },
+  'dash-consolidated': { label: 'Consolidado', icon: '🧾' },
+  'dash-detail': { label: 'Detalle Adendas', icon: '🔍' },
+  'dash-daily': { label: 'Avance Diario', icon: '📅' },
+  'dash-kpis': { label: 'Configurar KPIs', icon: '🎯' },
+  projects: { label: 'Proyectos', icon: '🏗' },
+  contracts: { label: 'Contratos', icon: '📑' },
   // Documentos
-  documents: { label: 'Registro' },
-  presentation: { label: 'CD_Reporte' },
+  documents: { label: 'Registro', icon: '📋' },
+  claims: { label: 'Claims', icon: '⚖️' },
+  'change-orders': { label: 'Órd. Cambio', icon: '🔁' },
+  presentation: { label: 'CD_Reporte', icon: '📊' },
   // Otros (carga de datos de apoyo y administración)
-  companies: { label: 'Empresas' },
-  users: { label: 'Usuarios', role: 'admin' },
-  organizations: { label: 'Organizaciones', role: 'owner' },
+  companies: { label: 'Empresas', icon: '🏢' },
+  users: { label: 'Usuarios', role: 'admin', icon: '👥' },
+  organizations: { label: 'Organizaciones', role: 'owner', icon: '🏛' },
 };
 
+// Rutas hash del módulo de Análisis (ContratosApp) para cada hoja `dash-*`.
+const DASH_TABS = {
+  'dash-executive': '/executive',
+  'dash-consolidated': '/consolidated',
+  'dash-detail': '/detail',
+  'dash-daily': '/daily-progress',
+  'dash-kpis': '/kpis',
+};
+const isDashTab = (key) => Object.prototype.hasOwnProperty.call(DASH_TABS, key);
+
 const NAV_GROUPS = [
-  { key: 'proyectos', label: 'Proyectos', icon: '🗂', tabs: ['projects', 'contracts', 'analisis'] },
+  { key: 'proyectos', label: 'Proyectos', icon: '🗂', tabs: ['dash-executive', 'dash-consolidated', 'dash-detail', 'dash-daily', 'dash-kpis', 'projects', 'contracts'] },
   { key: 'documentos', label: 'Documentos', icon: '📄', tabs: ['documents', 'claims', 'change-orders', 'presentation'] },
   { key: 'otros', label: 'Otros', icon: '⚙', tabs: ['companies', 'users', 'organizations'] },
 ];
@@ -315,7 +334,15 @@ function Dashboard({ currentUser, onLogout }) {
     setShowFilters(false); setDocJourney(false);
     setRolesContract(null); setAssignAdminOrg(null);
   };
-  const selectTab = (key) => { setTab(key); setGroup(groupKeyOfTab(key)); resetViews(); };
+  const selectTab = (key) => {
+    // Las hojas del Dashboard comparten un mismo <ContratosApp/>; para cambiar
+    // de vista basta con navegar por hash a su ruta (el módulo escucha hashchange).
+    if (isDashTab(key)) {
+      const route = DASH_TABS[key];
+      if (window.location.hash.replace(/^#/, '') !== route) window.location.hash = route;
+    }
+    setTab(key); setGroup(groupKeyOfTab(key)); resetViews();
+  };
 
   const openCreate = () => { setDeleteError(''); setEditing(null); setShowForm(true); };
   const openEdit = (item) => { setDeleteError(''); setEditing(item); setShowForm(true); };
@@ -612,10 +639,10 @@ function Dashboard({ currentUser, onLogout }) {
         onToggleCollapsed={() => setSidebarCollapsed((v) => !v)}
       />
 
-      <main className={`main${tab === 'documents' ? ' main-full' : ''}${tab === 'analisis' ? ' main-analisis' : ''}`}>
+      <main className={`main${tab === 'documents' ? ' main-full' : ''}${isDashTab(tab) ? ' main-analisis' : ''}`}>
         {tab === 'presentation' ? (
           <PresentationReport />
-        ) : tab === 'analisis' ? (
+        ) : isDashTab(tab) ? (
           <Suspense fallback={<div style={{padding:'2rem',textAlign:'center'}}>Cargando módulo de análisis...</div>}>
             <ContratosApp />
           </Suspense>
