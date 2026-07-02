@@ -26,7 +26,6 @@ import SyncSettings from './components/SyncSettings';
 import AssignAdminForm from './components/AssignAdminForm';
 import Login from './components/Login';
 import PasteGrid from './components/PasteGrid';
-import ReportView from './components/ReportView';
 import PresentationReport from './components/PresentationReport';
 import RFIPanel from './components/RFIPanel';
 import DocJourneyList from './components/DocJourneyList';
@@ -69,7 +68,6 @@ const SECTIONS = {
   // Documentos
   documents: { label: 'Registro' },
   presentation: { label: 'CD_Reporte' },
-  report: { label: 'Reporte' },
   // Otros (carga de datos de apoyo y administración)
   companies: { label: 'Empresas' },
   users: { label: 'Usuarios', role: 'admin' },
@@ -77,8 +75,8 @@ const SECTIONS = {
 };
 
 const NAV_GROUPS = [
-  { key: 'proyectos', label: 'Proyectos', icon: '🗂', tabs: ['projects', 'contracts', 'claims', 'change-orders', 'analisis'] },
-  { key: 'documentos', label: 'Documentos', icon: '📄', tabs: ['documents', 'presentation', 'report'] },
+  { key: 'proyectos', label: 'Proyectos', icon: '🗂', tabs: ['projects', 'contracts', 'analisis'] },
+  { key: 'documentos', label: 'Documentos', icon: '📄', tabs: ['documents', 'claims', 'change-orders', 'presentation'] },
   { key: 'otros', label: 'Otros', icon: '⚙', tabs: ['companies', 'users', 'organizations'] },
 ];
 
@@ -617,8 +615,6 @@ function Dashboard({ currentUser, onLogout }) {
       <main className={`main${tab === 'documents' ? ' main-full' : ''}${tab === 'analisis' ? ' main-analisis' : ''}`}>
         {tab === 'presentation' ? (
           <PresentationReport />
-        ) : tab === 'report' ? (
-          <ReportView />
         ) : tab === 'analisis' ? (
           <Suspense fallback={<div style={{padding:'2rem',textAlign:'center'}}>Cargando módulo de análisis...</div>}>
             <ContratosApp />

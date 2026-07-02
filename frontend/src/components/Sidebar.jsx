@@ -5,12 +5,10 @@ import { useEffect, useState } from 'react';
 // usa ruteo por hash (wouter + useHashLocation), así que basta con enlaces
 // nativos a `#/...` para navegar: el router del módulo escucha `hashchange`.
 const ANALISIS_SUBITEMS = [
-  { href: '/', label: 'Cargar Datos' },
   { href: '/executive', label: 'Reporte Ejecutivo' },
   { href: '/consolidated', label: 'Consolidado' },
   { href: '/detail', label: 'Detalle Adendas' },
   { href: '/daily-progress', label: 'Avance Diario' },
-  { href: '/reportes-cd', label: 'Reportes Control Doc' },
   { href: '/kpis', label: 'Configurar KPIs' },
 ];
 
