@@ -1,4 +1,9 @@
 import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from 'react';
+import {
+  TrendingUp, Layers, SearchCheck, CalendarDays, Target, Building2, ScrollText,
+  ClipboardList, Scale, Repeat2, BarChart3, Building, Users, Landmark,
+  FolderKanban, FileText, Settings2,
+} from 'lucide-react';
 
 const ContratosApp = lazy(() => import('./contratos/ContratosApp'));
 
@@ -65,22 +70,22 @@ import { getRules } from './api/classificationRules';
 // <ContratosApp/> y navega por hash a su ruta (ver DASH_TABS).
 const SECTIONS = {
   // Proyectos (primero el Dashboard, luego las fichas maestras)
-  'dash-executive': { label: 'Reporte Ejecutivo', icon: '📈' },
-  'dash-consolidated': { label: 'Consolidado', icon: '🧾' },
-  'dash-detail': { label: 'Detalle Adendas', icon: '🔍' },
-  'dash-daily': { label: 'Avance Diario', icon: '📅' },
-  'dash-kpis': { label: 'Configurar KPIs', icon: '🎯' },
-  projects: { label: 'Proyectos', icon: '🏗' },
-  contracts: { label: 'Contratos', icon: '📑' },
+  'dash-executive': { label: 'Reporte Ejecutivo', icon: TrendingUp },
+  'dash-consolidated': { label: 'Consolidado', icon: Layers },
+  'dash-detail': { label: 'Detalle Adendas', icon: SearchCheck },
+  'dash-daily': { label: 'Avance Diario', icon: CalendarDays },
+  'dash-kpis': { label: 'Configurar KPIs', icon: Target },
+  projects: { label: 'Proyectos', icon: Building2 },
+  contracts: { label: 'Contratos', icon: ScrollText },
   // Documentos
-  documents: { label: 'Registro', icon: '📋' },
-  claims: { label: 'Claims', icon: '⚖️' },
-  'change-orders': { label: 'Órd. Cambio', icon: '🔁' },
-  presentation: { label: 'CD_Reporte', icon: '📊' },
+  documents: { label: 'Registro', icon: ClipboardList },
+  claims: { label: 'Claims', icon: Scale },
+  'change-orders': { label: 'Órd. Cambio', icon: Repeat2 },
+  presentation: { label: 'CD_Reporte', icon: BarChart3 },
   // Otros (carga de datos de apoyo y administración)
-  companies: { label: 'Empresas', icon: '🏢' },
-  users: { label: 'Usuarios', role: 'admin', icon: '👥' },
-  organizations: { label: 'Organizaciones', role: 'owner', icon: '🏛' },
+  companies: { label: 'Empresas', icon: Building },
+  users: { label: 'Usuarios', role: 'admin', icon: Users },
+  organizations: { label: 'Organizaciones', role: 'owner', icon: Landmark },
 };
 
 // Rutas hash del módulo de Análisis (ContratosApp) para cada hoja `dash-*`.
@@ -94,9 +99,9 @@ const DASH_TABS = {
 const isDashTab = (key) => Object.prototype.hasOwnProperty.call(DASH_TABS, key);
 
 const NAV_GROUPS = [
-  { key: 'proyectos', label: 'Proyectos', icon: '🗂', tabs: ['dash-executive', 'dash-consolidated', 'dash-detail', 'dash-daily', 'dash-kpis', 'projects', 'contracts'] },
-  { key: 'documentos', label: 'Documentos', icon: '📄', tabs: ['documents', 'claims', 'change-orders', 'presentation'] },
-  { key: 'otros', label: 'Otros', icon: '⚙', tabs: ['companies', 'users', 'organizations'] },
+  { key: 'proyectos', label: 'Proyectos', icon: FolderKanban, tabs: ['dash-executive', 'dash-consolidated', 'dash-detail', 'dash-daily', 'dash-kpis', 'projects', 'contracts'] },
+  { key: 'documentos', label: 'Documentos', icon: FileText, tabs: ['documents', 'claims', 'change-orders', 'presentation'] },
+  { key: 'otros', label: 'Otros', icon: Settings2, tabs: ['companies', 'users', 'organizations'] },
 ];
 
 const groupKeyOfTab = (tabKey) => NAV_GROUPS.find((g) => g.tabs.includes(tabKey))?.key;
