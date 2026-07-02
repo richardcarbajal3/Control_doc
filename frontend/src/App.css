@@ -411,29 +411,49 @@ table {
 }
 
 th {
-  background: #f8fafc;
-  border-bottom: 2px solid var(--color-border);
-  color: var(--color-text-secondary);
+  background: #eef2f7;
+  border-bottom: 1px solid var(--color-border);
+  color: #475569;
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.06em;
   padding: 0.7rem 1rem;
   text-align: left;
   text-transform: uppercase;
+  /* La cabecera queda fija al hacer scroll vertical (el scroll vive en .main),
+     así la columna nunca pierde su etiqueta en tablas largas. */
+  position: sticky;
+  top: 0;
+  z-index: 3;
 }
 
 td {
-  border-bottom: 1px solid #f1f5f9;
+  border-bottom: 1px solid #eef1f5;
   font-size: 0.875rem;
   padding: 0.7rem 1rem;
+  /* Cifras y fechas alineadas en columna: números de ancho fijo para que las
+     unidades/decimales caigan siempre a la misma altura (clave en montos). */
+  font-variant-numeric: tabular-nums;
+}
+
+/* Zebra striping sutil (solo listas maestras en .table-container): separa
+   filas sin recargar la vista y facilita seguir una fila de izquierda a
+   derecha en tablas anchas. Se scopea aquí para no pisar los estados de fila
+   propios de la tabla de Documentos (resaltado, RFI, arrastre). */
+.table-container tbody tr:nth-child(even) td {
+  background: #fbfcfe;
+}
+.table-container tbody tr:hover td {
+  background: #eef4fb;
+}
+/* La tabla de Documentos mantiene su hover a nivel de fila para convivir con
+   sus clases de estado (doc-row-highlight / -rfi / -draggable). */
+.doc-table tbody tr:hover {
+  background: #eef4fb;
 }
 
 tr:last-child td {
   border-bottom: none;
-}
-
-tr:hover {
-  background: #f8fafc;
 }
 
 .code-cell {
@@ -446,6 +466,13 @@ tr:hover {
   text-align: center;
 }
 
+/* Alineación numérica a la derecha para columnas de montos/cantidades. */
+.num,
+.text-right {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
 .actions-cell {
   display: flex;
   gap: 0.5rem;
@@ -455,12 +482,45 @@ tr:hover {
 .badge {
   border-radius: 20px;
   color: white;
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
   font-size: 0.72rem;
   font-weight: 700;
-  padding: 0.2rem 0.7rem;
+  padding: 0.2rem 0.65rem;
   letter-spacing: 0.03em;
+  line-height: 1.35;
+  white-space: nowrap;
 }
+/* Soft status badges: tinted background + saturated text + inset ring.
+   Leen mejor que las píldoras saturadas para tablas densas y transmiten
+   estado sin gritar. Un punto de color a la izquierda refuerza el estado
+   de un vistazo. Estas clases DEBEN ir después de `.badge` para ganarle el
+   `color: white` heredado (misma especificidad, gana el orden). */
+.badge-gray,
+.badge-green,
+.badge-amber,
+.badge-red,
+.badge-blue {
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.06);
+}
+.badge-gray::before,
+.badge-green::before,
+.badge-amber::before,
+.badge-red::before,
+.badge-blue::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+.badge-gray  { background: #f1f5f9; color: #475569; }
+.badge-green { background: #dcfce7; color: #15803d; }
+.badge-amber { background: #fef3c7; color: #b45309; }
+.badge-red   { background: #fee2e2; color: #b91c1c; }
+.badge-blue  { background: #dbeafe; color: #1d4ed8; }
 
 /* Empty / Loading */
 .empty-state,
@@ -903,7 +963,7 @@ tr:hover {
 .kpi-card.kpi-warn { border-left-color: var(--color-warning); }
 .kpi-card.kpi-danger { border-left-color: var(--color-danger); }
 .kpi-card.kpi-ok { border-left-color: var(--color-success); }
-.kpi-value { font-size: 1.85rem; font-weight: 800; color: var(--color-text); letter-spacing: -0.02em; }
+.kpi-value { font-size: 1.85rem; font-weight: 800; color: var(--color-text); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .kpi-label { font-size: 0.72rem; color: var(--color-text-secondary); text-transform: uppercase; letter-spacing: 0.05em; }
 
 .report-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; align-items: start; }
