@@ -1906,10 +1906,21 @@ body.col-resizing * {
 .update-banner-btn:hover { background: #eaf2fc; opacity: 1; }
 
 /* Módulo Análisis de Contratos — pantalla completa sin el toolbar de Control_doc */
+/* El módulo dashboard (Contratos) trae su propio layout con sidebar fijo. Aquí
+   solo debe ocupar TODO el ancho disponible (sin el max-width/centrado del
+   .main base, que desalinearía el contenido respecto al sidebar fijo) y ser el
+   contenedor de scroll: hereda flex:1 + min-height:0 del .main, así llena el
+   espacio bajo el header + subnav y desplaza su propio contenido. */
 .main-analisis {
   padding: 0 !important;
   margin: 0 !important;
-  height: 100vh;
-  overflow: hidden;
+  max-width: none;
+  width: 100%;
+  overflow-y: auto;
 }
+/* El layout del dashboard usa min-h-screen (100vh). Dentro de nuestro contenedor
+   de scroll —que ya es más bajo que el viewport por el header + subnav— eso
+   dejaría un scroll fantasma permanente. Lo referimos al alto real del contenedor
+   para que el contenido crezca (y desplace) solo cuando de verdad lo necesita. */
+.main-analisis .min-h-screen { min-height: 100%; }
 
