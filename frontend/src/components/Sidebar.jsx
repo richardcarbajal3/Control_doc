@@ -1,3 +1,7 @@
+import {
+  ChevronLeft, ChevronRight, FolderSync, RefreshCw, LogOut, Power,
+} from 'lucide-react';
+
 export default function Sidebar({
   sections, groups, group, tab, onSelectTab,
   currentUser, isAdmin, isOwner, onOpenOneDrive, onOpenSync, onLogout,
@@ -11,7 +15,7 @@ export default function Sidebar({
         aria-label={collapsed ? 'Expandir menú' : 'Colapsar menú'}
         title={collapsed ? 'Expandir menú' : 'Colapsar menú'}
       >
-        {collapsed ? '»' : '«'}
+        {collapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
       </button>
 
       <div className="sidebar-brand">
@@ -19,29 +23,39 @@ export default function Sidebar({
       </div>
 
       <nav className="sidebar-nav">
-        {groups.map((g) => (
-          <div className="sidebar-group" key={g.key}>
-            {!collapsed && (
-              <div className="sidebar-group-label">
-                <span aria-hidden="true">{g.icon}</span> {g.label}
-              </div>
-            )}
-            {g.tabs.map((key) => (
-              <div key={key} className="sidebar-item-wrap">
-                <button
-                  className={`sidebar-item ${tab === key ? 'sidebar-item-active' : ''}`}
-                  onClick={() => onSelectTab(key)}
-                  title={collapsed ? sections[key].label : undefined}
-                >
-                  {/* Colapsado: se muestra el icono propio de la hoja (o el del
-                      grupo como respaldo) para poder distinguirlas sin etiqueta. */}
-                  {collapsed && <span aria-hidden="true">{sections[key].icon || g.icon}</span>}
-                  {!collapsed && sections[key].label}
-                </button>
-              </div>
-            ))}
-          </div>
-        ))}
+        {groups.map((g) => {
+          const GroupIcon = g.icon;
+          return (
+            <div className="sidebar-group" key={g.key}>
+              {!collapsed && (
+                <div className="sidebar-group-label">
+                  {GroupIcon && <GroupIcon className="sidebar-group-icon" size={14} aria-hidden="true" />}
+                  <span>{g.label}</span>
+                </div>
+              )}
+              {g.tabs.map((key) => {
+                // Cada hoja lleva su propio icono (lucide). Se muestra siempre
+                // —expandido y colapsado— para poder distinguir las hojas de un
+                // vistazo; si faltara, se usa el del grupo como respaldo.
+                const ItemIcon = sections[key].icon || GroupIcon;
+                return (
+                  <div key={key} className="sidebar-item-wrap">
+                    <button
+                      className={`sidebar-item ${tab === key ? 'sidebar-item-active' : ''}`}
+                      onClick={() => onSelectTab(key)}
+                      title={collapsed ? sections[key].label : undefined}
+                    >
+                      {ItemIcon && (
+                        <ItemIcon className="sidebar-item-icon" size={18} aria-hidden="true" />
+                      )}
+                      {!collapsed && <span>{sections[key].label}</span>}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })}
       </nav>
 
       <div className="sidebar-footer">
@@ -54,7 +68,7 @@ export default function Sidebar({
             onClick={onOpenOneDrive}
             title="Configurar integración OneDrive"
           >
-            📁{!collapsed && ' OneDrive'}
+            <FolderSync size={15} aria-hidden="true" />{!collapsed && ' OneDrive'}
           </button>
         )}
         {isAdmin && (
@@ -63,7 +77,7 @@ export default function Sidebar({
             onClick={onOpenSync}
             title="Configurar y ejecutar la sincronización del Excel"
           >
-            🔄{!collapsed && ' Sync'}
+            <RefreshCw size={15} aria-hidden="true" />{!collapsed && ' Sync'}
           </button>
         )}
         <button
@@ -71,7 +85,7 @@ export default function Sidebar({
           onClick={onLogout}
           title="Cerrar sesión"
         >
-          {collapsed ? '⏻' : 'Salir'}
+          {collapsed ? <Power size={15} aria-hidden="true" /> : <><LogOut size={15} aria-hidden="true" /> Salir</>}
         </button>
       </div>
     </aside>
