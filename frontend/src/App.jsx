@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } fro
 
 const ContratosApp = lazy(() => import('./contratos/ContratosApp'));
 
+import Sidebar from './components/Sidebar';
 import DocumentList from './components/DocumentList';
 import DocumentForm from './components/DocumentForm';
 import CompanyList from './components/CompanyList';
@@ -54,10 +55,10 @@ import { getToken } from './api/http';
 import { getRules } from './api/classificationRules';
 
 // ProjectFlow no es un ERP de pantallas aisladas: es un espacio de trabajo.
-// La navegación tiene dos niveles. Arriba, tres grupos (Proyectos | Documentos
-// | Otros); cada grupo abre sus herramientas alrededor del usuario sin sacarlo
-// de contexto. `SECTIONS` describe cada hoja (etiqueta + rol requerido) y
-// `NAV_GROUPS` define a qué grupo pertenece y en qué orden aparece.
+// Toda la navegación vive en un único sidebar colapsable, agrupada en tres
+// secciones (Proyectos | Documentos | Otros). `SECTIONS` describe cada hoja
+// (etiqueta + rol requerido) y `NAV_GROUPS` define a qué grupo pertenece y en
+// qué orden aparece dentro del sidebar.
 const SECTIONS = {
   // Proyectos
   projects: { label: 'Proyectos' },
@@ -214,10 +215,6 @@ function Dashboard({ currentUser, onLogout }) {
   const initialTab = isOwner ? 'organizations' : 'documents';
   const [tab, setTab] = useState(initialTab);
   const [group, setGroup] = useState(groupKeyOfTab(initialTab));
-  const groupTabs = useMemo(
-    () => groups.find((g) => g.key === group)?.tabs || [],
-    [groups, group]
-  );
   const [showForm, setShowForm] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -287,6 +284,16 @@ function Dashboard({ currentUser, onLogout }) {
   const [onedriveBaseUrl, setOnedriveBaseUrl] = useState(currentUser.onedrive_base_url || null);
   const [classificationRules, setClassificationRules] = useState([]);
   const [showClassification, setShowClassification] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try {
+      const saved = localStorage.getItem('sidebar.collapsed');
+      if (saved != null) return saved === '1';
+    } catch { /* ignore */ }
+    return typeof window !== 'undefined' && window.innerWidth < 900;
+  });
+  useEffect(() => {
+    try { localStorage.setItem('sidebar.collapsed', sidebarCollapsed ? '1' : '0'); } catch { /* ignore */ }
+  }, [sidebarCollapsed]);
 
   useEffect(() => {
     getRules().then(setClassificationRules).catch(() => {});
@@ -311,13 +318,6 @@ function Dashboard({ currentUser, onLogout }) {
     setRolesContract(null); setAssignAdminOrg(null);
   };
   const selectTab = (key) => { setTab(key); setGroup(groupKeyOfTab(key)); resetViews(); };
-  const selectGroup = (gKey) => {
-    const g = groups.find((x) => x.key === gKey);
-    if (!g) return;
-    setGroup(gKey);
-    if (!g.tabs.includes(tab)) setTab(g.tabs[0]);
-    resetViews();
-  };
 
   const openCreate = () => { setDeleteError(''); setEditing(null); setShowForm(true); };
   const openEdit = (item) => { setDeleteError(''); setEditing(item); setShowForm(true); };
@@ -598,57 +598,21 @@ function Dashboard({ currentUser, onLogout }) {
 
   return (
     <div className={`app ${tab === 'documents' && claimMode ? 'claim-active' : ''} ${claimMode && claimFloat ? 'claim-floating' : ''} ${claimMode && claimMin ? 'claim-min' : ''}`}>
-      <header className="header">
-        <div className="header-logo">
-          <h1>ProjectFlow</h1>
-        </div>
-        <nav className="header-groups">
-          {groups.map((g) => (
-            <button
-              key={g.key}
-              className={`group-btn ${group === g.key ? 'group-btn-active' : ''}`}
-              onClick={() => selectGroup(g.key)}
-            >
-              <span className="group-btn-icon" aria-hidden="true">{g.icon}</span>
-              {g.label}
-            </button>
-          ))}
-        </nav>
-        <div className="user-box">
-          <span className="user-role" title={currentUser.email}>{currentUser.role}</span>
-          {isAdmin && !isOwner && (
-            <button
-              className="btn btn-secondary btn-small"
-              onClick={() => setShowOrgSettings(true)}
-              title="Configurar integración OneDrive"
-            >
-              📁 OneDrive
-            </button>
-          )}
-          {isAdmin && (
-            <button
-              className="btn btn-secondary btn-small"
-              onClick={() => setShowSyncSettings(true)}
-              title="Configurar y ejecutar la sincronización del Excel"
-            >
-              🔄 Sync
-            </button>
-          )}
-          <button className="btn btn-secondary btn-small" onClick={onLogout} title="Cerrar sesión">Salir</button>
-        </div>
-      </header>
-
-      <nav className="subnav">
-        {groupTabs.map((key) => (
-          <button
-            key={key}
-            className={`subnav-btn ${tab === key ? 'subnav-btn-active' : ''}`}
-            onClick={() => selectTab(key)}
-          >
-            {SECTIONS[key].label}
-          </button>
-        ))}
-      </nav>
+      <Sidebar
+        sections={SECTIONS}
+        groups={groups}
+        group={group}
+        tab={tab}
+        onSelectTab={selectTab}
+        currentUser={currentUser}
+        isAdmin={isAdmin}
+        isOwner={isOwner}
+        onOpenOneDrive={() => setShowOrgSettings(true)}
+        onOpenSync={() => setShowSyncSettings(true)}
+        onLogout={onLogout}
+        collapsed={sidebarCollapsed}
+        onToggleCollapsed={() => setSidebarCollapsed((v) => !v)}
+      />
 
       <main className={`main${tab === 'documents' ? ' main-full' : ''}${tab === 'analisis' ? ' main-analisis' : ''}`}>
         {tab === 'presentation' ? (

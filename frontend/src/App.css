@@ -24,11 +24,8 @@
   --shadow-lg: 0 10px 40px rgba(0,0,0,0.14), 0 4px 12px rgba(0,0,0,0.08);
 
   --tap-target: 44px;
-  --header-height: 56px;
-  /* Alto de la barra de sub-navegación (herramientas del grupo activo). El
-     dashboard de contratos monta un sidebar fijo que debe arrancar por debajo
-     de esta barra para no taparla. */
-  --subnav-height: 47px;
+  --sidebar-width: 232px;
+  --sidebar-width-collapsed: 60px;
 }
 
 * {
@@ -66,7 +63,7 @@ body {
      hidden behind the browser's address bar / bottom chrome. */
   height: 100dvh;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   overflow: hidden;
 }
 
@@ -96,109 +93,145 @@ body {
   background-clip: padding-box;
 }
 
-/* Header */
-.header {
-  background: linear-gradient(135deg, #1a3352 0%, #1e3a5f 60%, #24477a 100%);
-  color: white;
-  padding: 0 1rem 0 1.25rem;
-  height: var(--header-height);
+/* ── Sidebar: única navegación de la app, colapsable ─────────────────────
+   Reemplaza el antiguo header + subnav horizontales. Todo vive aquí: marca,
+   los tres grupos (Proyectos | Documentos | Otros) y, cuando el Dashboard de
+   Análisis está activo, sus sub-páginas anidadas. Colapsado, se reduce a una
+   columna de iconos para maximizar el ancho disponible para las tablas. */
+.sidebar {
+  width: var(--sidebar-width);
   flex-shrink: 0;
+  background: linear-gradient(180deg, #1a3352 0%, #1e3a5f 55%, #182b45 100%);
+  color: white;
   display: flex;
-  align-items: stretch;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.25);
-  border-bottom: 2px solid rgba(255,255,255,0.1);
-  gap: 0;
+  flex-direction: column;
+  position: relative;
+  box-shadow: 2px 0 8px rgba(0,0,0,0.2);
+  transition: width 0.2s ease;
+  overflow: hidden;
+}
+.sidebar.sidebar-collapsed {
+  width: var(--sidebar-width-collapsed);
 }
 
-.header-logo {
+.sidebar-toggle {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.5rem;
+  background: rgba(255,255,255,0.12);
+  border: none;
+  color: white;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  cursor: pointer;
+  font-size: 0.85rem;
+  line-height: 1;
   display: flex;
   align-items: center;
-  flex-shrink: 0;
-  padding-right: 1rem;
-  border-right: 1px solid rgba(255,255,255,0.15);
-  margin-right: 0.25rem;
+  justify-content: center;
+  z-index: 2;
+}
+.sidebar-toggle:hover { background: rgba(255,255,255,0.22); }
+.sidebar.sidebar-collapsed .sidebar-toggle {
+  position: static;
+  margin: 0.6rem auto 0;
 }
 
-.header-logo h1 {
-  font-size: 1.1rem;
+.sidebar-brand {
+  font-size: 1.05rem;
   font-weight: 700;
   letter-spacing: -0.02em;
   white-space: nowrap;
+  padding: 0.9rem 2.4rem 0.7rem 1.1rem;
+  border-bottom: 1px solid rgba(255,255,255,0.12);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sidebar-collapsed .sidebar-brand {
+  padding: 0.5rem 0 0.7rem;
+  text-align: center;
 }
 
-/* Primary nav: the three workspace groups (Proyectos | Documentos | Otros). */
-.header-groups {
-  display: flex;
+.sidebar-nav {
   flex: 1;
-  gap: 0.35rem;
-  align-items: center;
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-  -webkit-overflow-scrolling: touch;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.6rem 0.5rem;
+  scrollbar-width: thin;
 }
-.header-groups::-webkit-scrollbar { display: none; }
 
-.group-btn {
+.sidebar-group { margin-bottom: 0.5rem; }
+.sidebar-group-label {
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: rgba(255,255,255,0.5);
+  padding: 0.5rem 0.6rem 0.25rem;
+}
+
+.sidebar-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
   background: transparent;
   border: none;
-  color: rgba(255,255,255,0.72);
-  padding: 0.4rem 0.9rem;
-  font-size: 0.9rem;
-  font-weight: 600;
+  color: rgba(255,255,255,0.78);
+  padding: 0.45rem 0.6rem;
+  font-size: 0.85rem;
+  font-weight: 500;
   cursor: pointer;
   border-radius: var(--radius-md);
   transition: color 0.15s, background 0.15s;
   white-space: nowrap;
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  line-height: 1;
+  text-align: left;
 }
-.group-btn-icon { font-size: 0.95rem; line-height: 1; opacity: 0.9; }
-.group-btn:hover { color: #fff; background: rgba(255,255,255,0.1); }
-.group-btn-active {
+.sidebar-collapsed .sidebar-item {
+  justify-content: center;
+  padding: 0.55rem 0;
+}
+.sidebar-item:hover { color: #fff; background: rgba(255,255,255,0.1); }
+.sidebar-item-active {
   color: #0f2540;
   background: #fff;
+  font-weight: 600;
   box-shadow: 0 1px 4px rgba(0,0,0,0.2);
 }
-.group-btn-active:hover { background: #fff; color: #0f2540; }
+.sidebar-item-active:hover { background: #fff; color: #0f2540; }
 
-/* Secondary nav: the tools inside the active group. Compact segmented row. */
-.subnav {
+.sidebar-subitems {
   display: flex;
-  gap: 0.25rem;
-  align-items: center;
-  flex-wrap: wrap;
-  padding: 0.4rem 1.5rem;
-  background: #eef2f7;
-  border-bottom: 1px solid var(--color-border);
-  flex-shrink: 0;
+  flex-direction: column;
+  gap: 0.1rem;
+  margin: 0.15rem 0 0.35rem 1.1rem;
+  padding-left: 0.6rem;
+  border-left: 1px solid rgba(255,255,255,0.15);
 }
-.subnav-btn {
-  background: transparent;
-  border: 1px solid transparent;
-  color: var(--color-text-secondary);
-  padding: 0.3rem 0.8rem;
-  font-size: 0.82rem;
-  font-weight: 500;
-  cursor: pointer;
+.sidebar-subitem {
+  color: rgba(255,255,255,0.65);
+  font-size: 0.78rem;
+  padding: 0.3rem 0.5rem;
   border-radius: var(--radius-sm);
-  transition: color 0.15s, background 0.15s, border-color 0.15s;
+  text-decoration: none;
   white-space: nowrap;
-  line-height: 1.2;
-  min-height: 30px;
 }
-.subnav-btn:hover { background: #fff; color: var(--color-text); }
-.subnav-btn-active {
-  background: #fff;
-  color: var(--color-primary);
-  border-color: var(--color-border);
-  font-weight: 600;
-  box-shadow: var(--shadow-sm);
+.sidebar-subitem:hover { color: #fff; background: rgba(255,255,255,0.1); }
+.sidebar-subitem-active { color: #fff; font-weight: 600; background: rgba(255,255,255,0.15); }
+
+.sidebar-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.7rem 0.6rem;
+  border-top: 1px solid rgba(255,255,255,0.12);
 }
+.sidebar-collapsed .sidebar-footer {
+  flex-direction: column;
+}
+.sidebar-footer-btn { min-height: 30px; padding: 0.3rem 0.55rem; font-size: 0.76rem; }
 
 /* Main */
 .main {
@@ -853,24 +886,6 @@ tr:hover {
 .report-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; align-items: start; }
 @media (max-width: 900px) { .report-grid { grid-template-columns: 1fr; } }
 
-/* Header user box */
-.user-box {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex-shrink: 0;
-  margin-left: 1rem;
-}
-
-.user-email {
-  font-size: 0.8rem;
-  color: rgba(255,255,255,0.8);
-  max-width: 180px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .user-role {
   font-size: 0.65rem;
   text-transform: uppercase;
@@ -916,34 +931,9 @@ tr:hover {
 
 /* ── Responsive / Mobile ──────────────────────────────────────────────── */
 @media (max-width: 640px) {
-  /* On phones the fixed-height "app shell" with nested overflow containers is
-     fragile (the inner scrollbars end up under the browser chrome and feel
-     unreachable). Let the whole page scroll naturally instead: the header and
-     toolbar scroll away with the content, which is the expected mobile feel. */
-  .app {
-    height: auto;
-    min-height: 100vh;
-    min-height: 100dvh;
-    overflow: visible;
-  }
-  .main,
-  .main.main-full {
-    overflow: visible;
-    min-height: 0;
-    flex: 0 0 auto;
-  }
-  /* The documents table is wider than a phone screen, so keep its horizontal
-     scroll, but let the rows grow downward into the page scroll (no inner
-     vertical cap that would hide the bottom rows). */
-  .doc-table-scroll {
-    flex: 0 0 auto;
-    min-height: 0;
-    min-width: 0;
-    overflow-x: auto;
-    overflow-y: visible;
-    -webkit-overflow-scrolling: touch;
-  }
-
+  /* El sidebar arranca colapsado por defecto en pantallas angostas (ver
+     App.jsx), así que el layout de fila fija + scroll interno en `.main` se
+     mantiene igual que en desktop: solo se ajustan paddings y tamaños. */
   .main {
     padding: 0.875rem 0.875rem;
   }
@@ -979,19 +969,10 @@ tr:hover {
 
 @media (max-width: 480px) {
   :root {
-    --header-height: 56px;
+    --sidebar-width-collapsed: 52px;
   }
 
-  .header-logo h1 { font-size: 1rem; }
-
-  .user-email { display: none; }
-
-  .group-btn {
-    padding: 0.35rem 0.7rem;
-    font-size: 0.82rem;
-  }
-  .subnav { padding: 0.35rem 0.875rem; }
-  .subnav-btn { padding: 0.28rem 0.65rem; font-size: 0.8rem; }
+  .sidebar-brand { font-size: 0.95rem; }
 
   .modal {
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
@@ -1379,8 +1360,6 @@ body.col-resizing * {
 }
 
 /* ── Claims dock as a fixed floating panel (always visible when active) ── */
-.app.claim-active .header { padding-right: 360px; }
-.app.claim-active .subnav { padding-right: 372px; }
 .app.claim-active .main { padding-right: 372px; }
 .app.claim-active .toolbar-sticky { z-index: 20; }
 
@@ -1453,8 +1432,6 @@ body.col-resizing * {
 .claims-dock.claims-dock--min .claim-dock-bar { margin-bottom: -0.7rem; border-bottom: none; border-radius: var(--radius-lg); }
 
 /* Floating mode reclaims the space the docked panel reserved → full-width table. */
-.app.claim-active.claim-floating .header { padding-right: 2rem; }
-.app.claim-active.claim-floating .subnav { padding-right: 1.5rem; }
 .app.claim-active.claim-floating .main { padding-right: 1.5rem; }
 .app.claim-active.claim-floating .claims-dock {
   top: auto; right: auto; bottom: auto; left: auto;
@@ -1462,8 +1439,6 @@ body.col-resizing * {
 }
 
 /* Docked + minimized: shrink to a bar in the top-right, free the table. */
-.app.claim-active.claim-min:not(.claim-floating) .header { padding-right: 2rem; }
-.app.claim-active.claim-min:not(.claim-floating) .subnav { padding-right: 1.5rem; }
 .app.claim-active.claim-min:not(.claim-floating) .main { padding-right: 1.5rem; }
 .app.claim-active.claim-min:not(.claim-floating) .claims-dock {
   bottom: auto; height: auto; width: 240px;
@@ -1471,8 +1446,6 @@ body.col-resizing * {
 }
 
 @media (max-width: 900px) {
-  .app.claim-active .header,
-  .app.claim-active .subnav,
   .app.claim-active .main { padding-right: 0.875rem; }
   .app.claim-active .claims-dock {
     position: static; width: auto; border-left: none;
@@ -1906,11 +1879,10 @@ body.col-resizing * {
 .update-banner-btn:hover { background: #eaf2fc; opacity: 1; }
 
 /* Módulo Análisis de Contratos — pantalla completa sin el toolbar de Control_doc */
-/* El módulo dashboard (Contratos) trae su propio layout con sidebar fijo. Aquí
-   solo debe ocupar TODO el ancho disponible (sin el max-width/centrado del
-   .main base, que desalinearía el contenido respecto al sidebar fijo) y ser el
-   contenedor de scroll: hereda flex:1 + min-height:0 del .main, así llena el
-   espacio bajo el header + subnav y desplaza su propio contenido. */
+/* El módulo dashboard (Contratos) ya no trae su propio sidebar (la navegación
+   vive en el sidebar único del host). Aquí solo debe ocupar TODO el ancho
+   disponible (sin el max-width/centrado del .main base) y ser el contenedor
+   de scroll: hereda flex:1 + min-height:0 del .main. */
 .main-analisis {
   padding: 0 !important;
   margin: 0 !important;
@@ -1919,8 +1891,8 @@ body.col-resizing * {
   overflow-y: auto;
 }
 /* El layout del dashboard usa min-h-screen (100vh). Dentro de nuestro contenedor
-   de scroll —que ya es más bajo que el viewport por el header + subnav— eso
-   dejaría un scroll fantasma permanente. Lo referimos al alto real del contenedor
-   para que el contenido crezca (y desplace) solo cuando de verdad lo necesita. */
+   de scroll —que ya es más bajo que el viewport— eso dejaría un scroll
+   fantasma permanente. Lo referimos al alto real del contenedor para que el
+   contenido crezca (y desplace) solo cuando de verdad lo necesita. */
 .main-analisis .min-h-screen { min-height: 100%; }
 

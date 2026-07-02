@@ -1019,7 +1019,7 @@ export default function ExecutiveView() {
                       {provisionsDetail.map((row) => (
                         <TableRow key={row.contractId} className="hover:bg-muted/50">
                           <TableCell className="font-mono text-xs">{row.contractId}</TableCell>
-                          <TableCell className="text-xs max-w-[300px] truncate">{row.description}</TableCell>
+                          <TableCell className="text-xs max-w-[160px] truncate" title={row.description}>{row.description}</TableCell>
                           <TableCell className="text-xs">{row.company}</TableCell>
                           <TableCell className="text-right font-mono text-xs font-medium text-purple-700">
                             {row.provisions.toLocaleString('en-US', { style: 'currency', currency: 'USD' })}
@@ -1135,7 +1135,7 @@ export default function ExecutiveView() {
                         return (
                         <TableRow key={d.contractId} className="cursor-pointer hover:bg-muted/50" onClick={() => setSelectedContractId(d.contractId)}>
                           <TableCell className="font-mono text-xs font-bold">{d.contractId}</TableCell>
-                          <TableCell className="text-xs text-muted-foreground max-w-[300px] truncate" title={d.description}>{d.description}</TableCell>
+                          <TableCell className="text-xs text-muted-foreground max-w-[160px] truncate" title={d.description}>{d.description}</TableCell>
                           <TableCell className="text-xs">{d.company}</TableCell>
                           <TableCell className="text-right font-mono text-xs text-green-600">
                             {d.monto.toLocaleString('en-US', { style: 'currency', currency: 'USD' })}
@@ -1215,7 +1215,7 @@ export default function ExecutiveView() {
                         onClick={() => setSelectedContractId(c.contractId)}
                       >
                         <TableCell className="font-mono text-xs font-bold">{c.contractId}</TableCell>
-                        <TableCell className="text-xs text-muted-foreground max-w-[300px] truncate" title={mainContract?.description}>
+                        <TableCell className="text-xs text-muted-foreground max-w-[160px] truncate" title={mainContract?.description}>
                           {mainContract?.description || 'Sin descripción'}
                         </TableCell>
                          <TableCell>
