@@ -12,11 +12,14 @@
 
 const { pool } = require('../db');
 const { downloadSharePointFile } = require('./sharepoint');
+const { upsertContractsMaster } = require('./contractsMaster');
 
 // Lee la configuración de la sync de contratos (tabla app_settings, fila 1).
+// Reutiliza `sync_org_id` (el de la sync de Documentos) para saber a qué
+// organización pertenecen los proyectos/contratos que se vuelcan a la BD.
 async function getContractsConfig() {
   const { rows } = await pool.query(
-    `SELECT sync_contracts_share_url, sync_contracts_enabled, sync_contracts_last_run, sync_contracts_synced_at
+    `SELECT sync_contracts_share_url, sync_contracts_enabled, sync_contracts_last_run, sync_contracts_synced_at, sync_org_id
        FROM app_settings WHERE id = 1`
   );
   return rows[0] || {
@@ -24,6 +27,7 @@ async function getContractsConfig() {
     sync_contracts_enabled: true,
     sync_contracts_last_run: null,
     sync_contracts_synced_at: null,
+    sync_org_id: null,
   };
 }
 
@@ -48,11 +52,27 @@ async function syncContractsFromConfig({ ignoreEnabled = false } = {}) {
     [buffer, syncedAt]
   );
 
+  // Además de guardar el archivo crudo (que consume el motor del frontend),
+  // alimenta los módulos Proyectos y Contratos con las cifras de la hoja. Si el
+  // parseo falla, NO se rompe la sync: el archivo ya quedó guardado y el
+  // Dashboard sigue funcionando; solo se anota el error en el resumen.
+  let master = null;
+  try {
+    master = await upsertContractsMaster({
+      buffer,
+      orgId: cfg.sync_org_id == null ? null : cfg.sync_org_id,
+    });
+  } catch (e) {
+    master = { error: e.message };
+    console.error('[sync-contracts] alimentación de proyectos/contratos falló:', e.message);
+  }
+
   const summary = {
     ok: true,
     at: syncedAt.toISOString(),
     size: buffer.length,
     contentType: contentType || '',
+    master,
   };
   await saveContractsLastRun(summary);
   return summary;
