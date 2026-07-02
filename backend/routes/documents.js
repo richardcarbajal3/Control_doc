@@ -2,6 +2,7 @@ const { Router } = require('express');
 const { pool } = require('../db');
 const { createBulkHandler } = require('../lib/bulkInsert');
 const { actorOrgId, orgCond } = require('../lib/scope');
+const { resolveContractIds } = require('../lib/contractLink');
 
 const router = Router();
 
@@ -48,6 +49,9 @@ router.post('/bulk', createBulkHandler({
   columns: DOC_COLUMNS,
   required: [],
   dateColumns: ['fecha'],
+  // Vincula al contrato registrado las filas recién pegadas (por código
+  // normalizado o alias). Las que no matcheen quedan en la bandeja de vínculos.
+  afterCommit: (req) => resolveContractIds(pool, actorOrgId(req)),
 }));
 
 // Listar documentos (con búsqueda opcional)
@@ -66,9 +70,10 @@ router.get('/', async (req, res) => {
     }
     const query = `SELECT documents.*, (${PENDING_SQL}) AS is_pending, ${DIAS_ATRASO_SQL} AS dias_atraso,
         COALESCE((SELECT array_agg(cd.claim_id) FROM claim_documents cd WHERE cd.document_id = documents.id), ARRAY[]::int[]) AS claim_ids,
-        c.extra_data->>'x_ruc' AS ruc
+        c.extra_data->>'x_ruc' AS ruc,
+        c.code AS contract_code, c.title AS contract_title
       FROM documents
-      LEFT JOIN contracts c ON c.code = documents.n_contrato AND c.organization_id = documents.organization_id`
+      LEFT JOIN contracts c ON c.id = documents.contract_id`
       + (conds.length ? ' WHERE ' + conds.join(' AND ') : '')
       + ` ORDER BY fecha ASC NULLS LAST,
           NULLIF(regexp_replace(transmittal, '[^0-9]', '', 'g'), '')::numeric ASC NULLS LAST,
@@ -174,6 +179,7 @@ router.post('/', async (req, res) => {
     const sql = `INSERT INTO documents (${cols.join(', ')}) VALUES (${placeholders.join(', ')}) RETURNING *`;
     const { rows } = await pool.query(sql, values);
     await addClaimMembership(req, rows[0].id);
+    await resolveContractIds(pool, actorOrgId(req)).catch(() => {});
     res.status(201).json(rows[0]);
   } catch (err) {
     res.status(err.statusCode || 500).json({ error: err.message });
@@ -197,6 +203,11 @@ router.put('/:id', async (req, res) => {
       return res.status(404).json({ error: 'Documento no encontrado' });
     }
     await addClaimMembership(req, rows[0].id);
+    // Si cambió el número de contrato, se re-resuelve el vínculo desde cero.
+    if (Object.prototype.hasOwnProperty.call(req.body, 'n_contrato')) {
+      await pool.query('UPDATE documents SET contract_id = NULL WHERE id = $1', [rows[0].id]).catch(() => {});
+      await resolveContractIds(pool, actorOrgId(req)).catch(() => {});
+    }
     res.json(rows[0]);
   } catch (err) {
     res.status(err.statusCode || 500).json({ error: err.message });

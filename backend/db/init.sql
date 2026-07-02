@@ -351,3 +351,53 @@ CREATE TABLE IF NOT EXISTS analysis_snapshots (
   data JSONB NOT NULL,
   updated_at TIMESTAMP DEFAULT NOW()
 );
+
+-- =========================================================================
+-- Vinculación por NÚMERO DE CONTRATO (llave compartida entre Control Doc,
+-- Contratos y Proyectos). El número se digita a mano en dos Excel distintos
+-- (Documentos y Contratos), por lo que a veces difiere por espacios de más o
+-- de menos, o mayúsculas. Estrategia en tres capas:
+--   1) match exacto/normalizado (esta función, tolera espacios/mayúsculas)
+--   2) alias confirmado por el usuario (tabla contract_aliases), permanente
+--   3) lo que no matchea queda con contract_id NULL -> bandeja de reconciliación
+-- El texto original (n_contrato) NUNCA se toca: solo se deriva contract_id.
+-- =========================================================================
+
+-- Normaliza un número de contrato: sin espacios (extremos o internos) y en
+-- MAYÚSCULAS. IMMUTABLE para poder usarla en índices funcionales.
+CREATE OR REPLACE FUNCTION normalize_contract_code(txt text)
+RETURNS text
+LANGUAGE sql
+IMMUTABLE
+AS $$
+  SELECT UPPER(REGEXP_REPLACE(TRIM(COALESCE(txt, '')), '\s+', '', 'g'))
+$$;
+
+-- FK dura (opcional) al contrato registrado. Aditiva; conserva n_contrato como
+-- valor legible. ON DELETE SET NULL: borrar un contrato no borra sus documentos,
+-- solo los desvincula (reaparecen en la bandeja de reconciliación).
+ALTER TABLE documents     ADD COLUMN IF NOT EXISTS contract_id INTEGER REFERENCES contracts(id) ON DELETE SET NULL;
+ALTER TABLE claims        ADD COLUMN IF NOT EXISTS contract_id INTEGER REFERENCES contracts(id) ON DELETE SET NULL;
+ALTER TABLE change_orders ADD COLUMN IF NOT EXISTS contract_id INTEGER REFERENCES contracts(id) ON DELETE SET NULL;
+
+CREATE INDEX IF NOT EXISTS idx_documents_contract_id     ON documents (contract_id);
+CREATE INDEX IF NOT EXISTS idx_claims_contract_id        ON claims (contract_id);
+CREATE INDEX IF NOT EXISTS idx_change_orders_contract_id ON change_orders (contract_id);
+
+-- Acelera el match normalizado contra contracts.code (por organización).
+CREATE INDEX IF NOT EXISTS idx_contracts_norm_code
+  ON contracts (organization_id, normalize_contract_code(code));
+
+-- Equivalencias confirmadas por el usuario: "este texto = contrato X". raw_key
+-- es el número tal como llega del Excel, ya normalizado, para el match directo.
+-- Sobrevive a las re-sincronizaciones: aunque el Excel siga con el typo, el
+-- alias vuelve a resolver el vínculo sin volver a preguntar.
+CREATE TABLE IF NOT EXISTS contract_aliases (
+  id SERIAL PRIMARY KEY,
+  organization_id INTEGER REFERENCES organizations(id) ON DELETE CASCADE,
+  raw_key VARCHAR(255) NOT NULL,
+  raw_sample VARCHAR(255),
+  contract_id INTEGER NOT NULL REFERENCES contracts(id) ON DELETE CASCADE,
+  created_at TIMESTAMP DEFAULT NOW(),
+  UNIQUE (organization_id, raw_key)
+);

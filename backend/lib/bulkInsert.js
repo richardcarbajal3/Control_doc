@@ -55,6 +55,7 @@ function createBulkHandler({
   transforms = {},
   rowTransform = null,
   prepare = null,
+  afterCommit = null,
   maxRows = 5000,
 }) {
   return async (req, res) => {
@@ -137,6 +138,12 @@ function createBulkHandler({
         }
       }
       await client.query('COMMIT');
+      // Post-carga (fuera de la transacción): p.ej. resolver contract_id de las
+      // filas recién insertadas. No debe tumbar la respuesta si falla.
+      if (afterCommit) {
+        try { await afterCommit(req, result); }
+        catch (e) { console.warn('afterCommit falló tras carga masiva:', e.message); }
+      }
       if (result.errors.length > 200) result.errors = result.errors.slice(0, 200);
       res.json(result);
     } catch (e) {

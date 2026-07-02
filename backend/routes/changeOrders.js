@@ -1,6 +1,7 @@
 const { Router } = require('express');
 const { pool } = require('../db');
 const { actorOrgId, orgCond } = require('../lib/scope');
+const { resolveContractIds } = require('../lib/contractLink');
 
 const router = Router();
 
@@ -67,6 +68,7 @@ router.post('/', async (req, res) => {
       `INSERT INTO change_orders (${COLS.join(',')}, organization_id) VALUES (${placeholders},$${vals.length + 1}) RETURNING *`,
       [...vals, orgId]
     );
+    await resolveContractIds(pool, orgId).catch(() => {});
     res.status(201).json(rows[0]);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -84,6 +86,10 @@ router.put('/:id', async (req, res) => {
     if (oc) q = q.replace('RETURNING', `AND ${oc} RETURNING`);
     const { rows } = await pool.query(q, params);
     if (!rows.length) return res.status(404).json({ error: 'No encontrado' });
+    if (Object.prototype.hasOwnProperty.call(req.body, 'n_contrato')) {
+      await pool.query('UPDATE change_orders SET contract_id = NULL WHERE id = $1', [req.params.id]).catch(() => {});
+      await resolveContractIds(pool, actorOrgId(req)).catch(() => {});
+    }
     res.json(rows[0]);
   } catch (err) {
     res.status(500).json({ error: err.message });

@@ -25,6 +25,24 @@ async function initDB() {
   await verifyContractsSchema();
 
   await seedAuth();
+
+  await resolveContractLinksOnBoot();
+}
+
+/**
+ * Resuelve contract_id (documents/claims/change_orders) a partir del texto
+ * n_contrato en cada arranque. Recupera vínculos que quedaron pendientes
+ * porque el contrato se registró después que los documentos, o porque se
+ * confirmó un alias. Nunca bloquea el arranque ni pisa vínculos existentes.
+ */
+async function resolveContractLinksOnBoot() {
+  try {
+    const { resolveContractIds } = require('../lib/contractLink');
+    const stats = await resolveContractIds(pool);
+    console.log('Vínculos de contrato resueltos:', JSON.stringify(stats));
+  } catch (e) {
+    console.warn('No se pudieron resolver los vínculos de contrato al arrancar:', e.message);
+  }
 }
 
 /**

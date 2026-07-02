@@ -11,6 +11,7 @@ import ProjectList from './components/ProjectList';
 import ProjectForm from './components/ProjectForm';
 import ContractList from './components/ContractList';
 import ContractForm from './components/ContractForm';
+import ContractLinkPanel from './components/ContractLinkPanel';
 import ClaimList from './components/ClaimList';
 import ClaimForm from './components/ClaimForm';
 import ClaimDetail from './components/ClaimDetail';
@@ -62,6 +63,7 @@ const SECTIONS = {
   // Proyectos
   projects: { label: 'Proyectos' },
   contracts: { label: 'Contratos' },
+  'contract-links': { label: 'Vínculos', role: 'admin' },
   claims: { label: 'Claims' },
   'change-orders': { label: 'Órd. Cambio' },
   analisis: { label: 'Dashboard' },
@@ -75,7 +77,7 @@ const SECTIONS = {
 };
 
 const NAV_GROUPS = [
-  { key: 'proyectos', label: 'Proyectos', icon: '🗂', tabs: ['projects', 'contracts', 'analisis'] },
+  { key: 'proyectos', label: 'Proyectos', icon: '🗂', tabs: ['projects', 'contracts', 'contract-links', 'analisis'] },
   { key: 'documentos', label: 'Documentos', icon: '📄', tabs: ['documents', 'claims', 'change-orders', 'presentation'] },
   { key: 'otros', label: 'Otros', icon: '⚙', tabs: ['companies', 'users', 'organizations'] },
 ];
@@ -615,6 +617,8 @@ function Dashboard({ currentUser, onLogout }) {
       <main className={`main${tab === 'documents' ? ' main-full' : ''}${tab === 'analisis' ? ' main-analisis' : ''}`}>
         {tab === 'presentation' ? (
           <PresentationReport />
+        ) : tab === 'contract-links' ? (
+          <ContractLinkPanel />
         ) : tab === 'analisis' ? (
           <Suspense fallback={<div style={{padding:'2rem',textAlign:'center'}}>Cargando módulo de análisis...</div>}>
             <ContratosApp />

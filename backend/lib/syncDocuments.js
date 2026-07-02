@@ -10,6 +10,7 @@ const XLSX = require('xlsx');
 const { pool } = require('../db');
 const { downloadSharePointFile } = require('./sharepoint');
 const { parseDateValue, parseNumberValue } = require('./bulkInsert');
+const { resolveContractIds } = require('./contractLink');
 
 // Columnas reales de la tabla documents que provienen del Excel, con su
 // encabezado esperado. El mapeo real es por nombre normalizado (ver normHeader).
@@ -216,6 +217,10 @@ async function syncDocuments({ shareUrl, sheet, orgId } = {}) {
   const { buffer } = await downloadSharePointFile(url);
   const rows = rowsFromWorkbook(buffer, sheetName);
   const stats = await upsertRows(rows, org);
+  // Vincula al contrato registrado las filas recién sincronizadas (por código
+  // normalizado o alias). No debe tumbar la sincronización si falla.
+  try { await resolveContractIds(pool, org); }
+  catch (e) { if (stats.errors && stats.errors.length < 50) stats.errors.push({ error: `resolveContractIds: ${e.message}` }); }
   return { ...stats, sheet: sheetName, orgId: org, startedAt, finishedAt: new Date() };
 }
 
