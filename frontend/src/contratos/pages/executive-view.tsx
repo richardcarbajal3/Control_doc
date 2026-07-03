@@ -830,9 +830,9 @@ export default function ExecutiveView() {
   return (
     <Layout>
       {/* Two-column layout: KPIs left, Inversión chart right */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mb-6 print:grid-cols-1">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 mb-4 print:grid-cols-1">
         {/* Left Column: Title, Filters, KPIs */}
-        <div className="lg:col-span-7 space-y-4">
+        <div className="lg:col-span-7 space-y-3">
           {/* Cabecera: título a la izquierda, exportar a la derecha */}
           <div className="flex items-start justify-between gap-3 print:mb-2">
             <div className="flex flex-col">
@@ -900,57 +900,57 @@ export default function ExecutiveView() {
           )}
 
           {/* KPI Cards 2x2 */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <Card className="border-l-4 border-l-blue-500">
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Inversión Total</CardTitle>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 p-3 pb-1">
+                <CardTitle className="text-xs font-medium text-muted-foreground">Inversión Total</CardTitle>
                 <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-blue-100 text-blue-600">
                   <DollarSign className="h-4 w-4" />
                 </span>
               </CardHeader>
-              <CardContent>
+              <CardContent className="p-3 pt-0">
                 <div className="text-2xl font-bold font-mono tracking-tight">
                   {totalInvestment.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })}
                 </div>
-                <p className="text-xs text-muted-foreground mt-1">Monto contratado (Sin IGV)</p>
+                <p className="text-[11px] text-muted-foreground mt-0.5">Monto contratado (Sin IGV)</p>
               </CardContent>
             </Card>
 
             <Card className="border-l-4 border-l-green-500">
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Pagado a la Fecha</CardTitle>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 p-3 pb-1">
+                <CardTitle className="text-xs font-medium text-muted-foreground">Pagado a la Fecha</CardTitle>
                 <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-green-100 text-green-600">
                   <Activity className="h-4 w-4" />
                 </span>
               </CardHeader>
-              <CardContent>
+              <CardContent className="p-3 pt-0">
                 <div className="text-2xl font-bold font-mono tracking-tight text-green-600">
                   {totalPaid.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })}
                 </div>
-                <p className="text-xs text-muted-foreground mt-1">
+                <p className="text-[11px] text-muted-foreground mt-0.5">
                   Pagado (Sin IGV)
                 </p>
               </CardContent>
             </Card>
 
             <Card className="border-l-4 border-l-orange-500">
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Custodia Total (Ret. + Garantías)</CardTitle>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 p-3 pb-1">
+                <CardTitle className="text-xs font-medium text-muted-foreground">Custodia Total (Ret. + Garantías)</CardTitle>
                 <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-orange-100 text-orange-600">
                   <Lock className="h-4 w-4" />
                 </span>
               </CardHeader>
-              <CardContent>
+              <CardContent className="p-3 pt-0">
                 <div className="text-2xl font-bold font-mono tracking-tight text-orange-600">
                   {totalRetentionAndGuarantees.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })}
                 </div>
-                <p className="text-xs text-muted-foreground mt-1">Retenciones + Cartas Fianza</p>
+                <p className="text-[11px] text-muted-foreground mt-0.5">Retenciones + Cartas Fianza</p>
               </CardContent>
             </Card>
 
             <Card className="border-l-4 border-l-slate-400">
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 p-3 pb-1">
+                <CardTitle className="text-xs font-medium text-muted-foreground">
                   Estado ({filteredByClassConsolidated.length})
                   {selectedStates.length > 0 && (
                     <Button
@@ -967,7 +967,7 @@ export default function ExecutiveView() {
                   <FileText className="h-4 w-4" />
                 </span>
               </CardHeader>
-              <CardContent>
+              <CardContent className="p-3 pt-0">
                 <div className="grid grid-cols-3 gap-1 text-center">
                   {(['EJECUCION', 'FINIQUITO', 'CERRADOS'] as const).map(mainState => {
                     const count = statusHierarchy.mainCounts[mainState] || 0;
@@ -1041,17 +1041,17 @@ export default function ExecutiveView() {
                 </Button>
               </div>
             )}
-            <CardHeader>
-              <CardTitle>Inversión por {viewMode === 'type' ? 'Tipo' : 'Grupo'}</CardTitle>
-              <CardDescription>
+            <CardHeader className="p-4 pb-2">
+              <CardTitle className="text-base">Inversión por {viewMode === 'type' ? 'Tipo' : 'Grupo'}</CardTitle>
+              <CardDescription className="text-xs">
                 {selectedCategories.length > 0
                   ? <span className="text-primary font-medium">Filtrado por: {selectedCategories.join(', ')}</span>
                   : "Selecciona una o más categorías para ver detalles"}
               </CardDescription>
             </CardHeader>
-            <CardContent>
-              <div className="flex flex-col gap-4">
-                <div className="h-[250px]">
+            <CardContent className="p-4 pt-0">
+              <div className="flex flex-col gap-3">
+                <div className="h-[230px]">
                   <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
                       <Pie
@@ -1135,20 +1135,20 @@ export default function ExecutiveView() {
           contrato, desde la base de datos. Complementa las cifras financieras
           del Excel de arriba. */}
       {operationalError && (
-        <Card className="mb-8 border-l-4 border-l-red-500 print:hidden">
+        <Card className="mb-4 border-l-4 border-l-red-500 print:hidden">
           <CardContent className="py-3 text-sm text-red-700">
             No se pudo cargar el Estado Operativo (Control Doc): {operationalError}
           </CardContent>
         </Card>
       )}
       {operational && (
-        <Card className="mb-8 border-l-4 border-l-blue-500">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <FileCheck className="h-5 w-5 text-blue-600" />
+        <Card className="mb-4 border-l-4 border-l-blue-500">
+          <CardHeader className="p-4 pb-2">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <FileCheck className="h-4 w-4 text-blue-600" />
               Estado Operativo (Control Doc)
             </CardTitle>
-            <CardDescription>
+            <CardDescription className="text-xs">
               Documentos, RFI/RNC, claims y órdenes de cambio consolidados por contrato (llave normalizada).
               {hasActiveFilters ? (
                 <span className="ml-1 text-primary font-medium">
@@ -1163,8 +1163,8 @@ export default function ExecutiveView() {
               )}
             </CardDescription>
           </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
+          <CardContent className="p-4 pt-0">
+            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-2">
               {(() => { const t = operationalTotals ?? operational.totals; return [
                 { label: 'Docs pendientes', value: opNum(t.docs_pend), hint: `${opNum(t.docs_atrasados)} atrasados`, danger: opNum(t.docs_atrasados) > 0 },
                 { label: 'RFI pendientes', value: opNum(t.rfi_pend), hint: `${opNum(t.rfi_atrasados)} atrasados`, danger: opNum(t.rfi_atrasados) > 0 },
@@ -1191,7 +1191,7 @@ export default function ExecutiveView() {
       {/* Saldo de Provisiones Collapsible */}
       {totalProvisions > 0 && (
         <Collapsible open={isBlockOpen('saldo-provisiones')} onOpenChange={() => toggleBlock('saldo-provisiones')}>
-          <Card className="mb-8">
+          <Card className="mb-4">
             <CardHeader className="flex flex-row items-center justify-between">
               <CollapsibleTrigger asChild>
                 <button className="flex items-center gap-2 cursor-pointer hover:opacity-80 transition-opacity">
@@ -1253,7 +1253,7 @@ export default function ExecutiveView() {
       {/* Monthly Payments Chart */}
       {monthlyPaymentsData.length > 0 && (
         <Collapsible open={isBlockOpen('pagos-mes-chart')} onOpenChange={() => toggleBlock('pagos-mes-chart')}>
-        <Card className="mb-8">
+        <Card className="mb-4">
           <CardHeader className="flex flex-row items-center justify-between">
             <CollapsibleTrigger asChild>
               <button className="flex items-center gap-2 cursor-pointer hover:opacity-80 transition-opacity">

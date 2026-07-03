@@ -4,7 +4,7 @@
 export function Layout({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-background">
-      <div className="container mx-auto p-6 max-w-7xl animate-in fade-in slide-in-from-bottom-4 duration-500">
+      <div className="container mx-auto p-4 max-w-7xl animate-in fade-in slide-in-from-bottom-4 duration-500">
         {children}
       </div>
     </div>
