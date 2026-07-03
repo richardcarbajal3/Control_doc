@@ -265,6 +265,10 @@ function Dashboard({ currentUser, onLogout }) {
   // Familias seleccionadas como subbotones dentro del Recorrido. Vacío = todas.
   const [journeyFamilias, setJourneyFamilias] = useState(() => new Set());
   const [linkBusy, setLinkBusy] = useState(false);
+  // Contract filter for the Claims / Change Orders tabs: narrows each list to
+  // a single contract so users only see what's related to that contract.
+  const [claimsContractFilter, setClaimsContractFilter] = useState('');
+  const [coContractFilter, setCoContractFilter] = useState('');
   const [docFilters, setDocFilters] = useState({});
   // Quick "recency" filter: keeps documents whose own FECHA (the date on the
   // transmittal) falls within the last N days. Combines by AND with the other
@@ -666,6 +670,17 @@ function Dashboard({ currentUser, onLogout }) {
     return claims.items.filter((c) => contracts.includes(String(c.n_contrato ?? '')));
   }, [claims.items, docFilters.n_contrato]);
 
+  // Claims / Change Orders tabs: contract dropdown filter, so the user can
+  // narrow either list to only what belongs to one selected contract.
+  const filteredClaims = useMemo(() => {
+    if (!claimsContractFilter) return claims.items;
+    return claims.items.filter((c) => String(c.contract_id ?? '') === String(claimsContractFilter));
+  }, [claims.items, claimsContractFilter]);
+  const filteredChangeOrders = useMemo(() => {
+    if (!coContractFilter) return changeOrders.items;
+    return changeOrders.items.filter((co) => String(co.contract_id ?? '') === String(coContractFilter));
+  }, [changeOrders.items, coContractFilter]);
+
   // Claim-mode view: count related/unrelated among the currently visible docs,
   // and pick which subset the table shows depending on the chosen mode.
   const hasClaim = (d) => Array.isArray(d.claim_ids) && d.claim_ids.length > 0;
@@ -727,6 +742,19 @@ function Dashboard({ currentUser, onLogout }) {
                 value={activeModule.search}
                 onChange={(e) => activeModule.setSearch(e.target.value)}
               />
+              {(tab === 'claims' || tab === 'change-orders') && (
+                <select
+                  className="search-input contract-filter-select"
+                  value={tab === 'claims' ? claimsContractFilter : coContractFilter}
+                  onChange={(e) => (tab === 'claims' ? setClaimsContractFilter : setCoContractFilter)(e.target.value)}
+                  title="Filtrar por contrato"
+                >
+                  <option value="">Todos los contratos</option>
+                  {contracts.items.map((c) => (
+                    <option key={c.id} value={c.id}>{c.code} — {c.title}</option>
+                  ))}
+                </select>
+              )}
               {tab === 'documents' && (
                 <div className="filters-dropdown" ref={filtersRef}>
                   <button
@@ -965,7 +993,7 @@ function Dashboard({ currentUser, onLogout }) {
                 )}
                 {tab === 'claims' && (
                   <ClaimList
-                    claims={claims.items}
+                    claims={filteredClaims}
                     onEdit={openEdit}
                     onDelete={handleDeleteClaim}
                     onOpen={(c) => setClaimDetail(c)}
@@ -973,7 +1001,7 @@ function Dashboard({ currentUser, onLogout }) {
                 )}
                 {tab === 'change-orders' && (
                   <ChangeOrderList
-                    changeOrders={changeOrders.items}
+                    changeOrders={filteredChangeOrders}
                     onEdit={openEdit}
                     onDelete={handleDeleteChangeOrder}
                     onOpen={(co) => setCoDetail(co)}
