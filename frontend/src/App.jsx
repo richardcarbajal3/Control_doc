@@ -3,7 +3,7 @@ import {
   TrendingUp, Layers, SearchCheck, CalendarDays, Target, Building2, ScrollText,
   ClipboardList, Scale, Repeat2, BarChart3, Building, Users, Landmark,
   FolderKanban, FileText, Settings2, Link2, Table2,
-  SlidersHorizontal, Tags, Compass, FileSpreadsheet, Plus,
+  SlidersHorizontal, Tags, Compass, FileSpreadsheet, Plus, Columns3,
 } from 'lucide-react';
 
 const ContratosApp = lazy(() => import('./contratos/ContratosApp'));
@@ -296,6 +296,7 @@ function Dashboard({ currentUser, onLogout }) {
   }, [showFilterHelp]);
   const filtersRef = useRef(null);
   const filtersPanel = useFloatingPanel('docFilters', { defaultPos: { x: 24, y: 132 }, enabled: showFilters });
+  const docListRef = useRef(null);
 
   // Close the filters popover when clicking outside of it.
   useEffect(() => {
@@ -796,15 +797,6 @@ function Dashboard({ currentUser, onLogout }) {
                   )}
                 </div>
               )}
-              {tab === 'documents' && isAdmin && (
-                <button
-                  className="btn btn-icon btn-secondary"
-                  onClick={() => setShowClassification(true)}
-                  title="Reglas de clasificación de documentos por familia"
-                >
-                  <Tags size={16} aria-hidden="true" />
-                </button>
-              )}
               {tab === 'documents' && (
                 <button
                   className={`btn btn-icon ${docJourney ? 'btn-primary' : 'btn-secondary'}`}
@@ -826,6 +818,25 @@ function Dashboard({ currentUser, onLogout }) {
               {importConfig && (
                 <button className="btn btn-icon btn-secondary" onClick={() => setShowImport(true)} title="Pegar filas desde Excel">
                   <FileSpreadsheet size={16} aria-hidden="true" />
+                </button>
+              )}
+              {tab === 'documents' && !docJourney && (
+                <button
+                  type="button"
+                  className="btn btn-icon btn-secondary"
+                  onClick={() => docListRef.current?.resetAll()}
+                  title="Restablecer el ancho de todas las columnas a su valor por defecto"
+                >
+                  <Columns3 size={16} aria-hidden="true" />
+                </button>
+              )}
+              {tab === 'documents' && isAdmin && (
+                <button
+                  className="btn btn-icon btn-secondary"
+                  onClick={() => setShowClassification(true)}
+                  title="Reglas de clasificación de documentos por familia"
+                >
+                  <Tags size={16} aria-hidden="true" />
                 </button>
               )}
               <button className="btn btn-icon btn-primary" onClick={openCreate} title={`Nuevo ${cfg.label}`}>
@@ -883,6 +894,7 @@ function Dashboard({ currentUser, onLogout }) {
                     <div className="docs-claim-split">
                       <div className="docs-claim-main">
                         <DocumentList
+                          ref={docListRef}
                           documents={claimViewDocs}
                           onEdit={openEdit}
                           onDelete={handleDeleteDoc}
@@ -919,7 +931,7 @@ function Dashboard({ currentUser, onLogout }) {
                       />
                     </div>
                   ) : (
-                    <DocumentList documents={visibleDocs} onEdit={openEdit} onDelete={handleDeleteDoc} onRowClick={handleDocRowClick} onedriveBaseUrl={onedriveBaseUrl} hiddenKeys={hiddenDocKeys} />
+                    <DocumentList ref={docListRef} documents={visibleDocs} onEdit={openEdit} onDelete={handleDeleteDoc} onRowClick={handleDocRowClick} onedriveBaseUrl={onedriveBaseUrl} hiddenKeys={hiddenDocKeys} />
                   )
                 )}
                 {tab === 'claims' && (
