@@ -1266,6 +1266,9 @@ tr:last-child td {
   font-size: 0.8rem;
 }
 .doc-filters .report-filter select[multiple] option { padding: 0.1rem 0.3rem; }
+.doc-time-filter { margin-bottom: 0.6rem; }
+.doc-time-filter select { min-width: 170px; }
+.doc-time-filter .report-filter-head { display: flex; align-items: center; gap: 0.3rem; }
 
 /* ── Collapsible header + sticky toolbar/filters + uniform filters ───── */
 

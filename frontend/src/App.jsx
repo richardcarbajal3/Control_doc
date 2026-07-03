@@ -3,7 +3,7 @@ import {
   TrendingUp, Layers, SearchCheck, CalendarDays, Target, Building2, ScrollText,
   ClipboardList, Scale, Repeat2, BarChart3, Building, Users, Landmark,
   FolderKanban, FileText, Settings2, Link2,
-  SlidersHorizontal, Tags, Compass, FileSpreadsheet, Plus, Columns3,
+  SlidersHorizontal, Tags, Compass, FileSpreadsheet, Plus, Columns3, Clock,
 } from 'lucide-react';
 
 const ContratosApp = lazy(() => import('./contratos/ContratosApp'));
@@ -266,6 +266,9 @@ function Dashboard({ currentUser, onLogout }) {
   const [journeyFamilias, setJourneyFamilias] = useState(() => new Set());
   const [linkBusy, setLinkBusy] = useState(false);
   const [docFilters, setDocFilters] = useState({});
+  // Quick "recency" filter: keeps documents created/changed within the last N
+  // hours. Combines by AND with the other document filters (docFilters).
+  const [docTimeFilter, setDocTimeFilter] = useState('');
   // Persisted custom order of the document filter segments (drag to reorder).
   const [filterOrder, setFilterOrder] = useState(() => {
     try {
@@ -343,6 +346,7 @@ function Dashboard({ currentUser, onLogout }) {
     setShowForm(false); setShowImport(false); setEditing(null);
     setClaimDetail(null); setDocDetail(null); setClaimMode(false);
     setSelectedClaimIds([]); setClaimView('highlight'); setDocFilters({});
+    setDocTimeFilter('');
     setShowFilters(false); setDocJourney(false); setJourneyFamilias(new Set());
     setRolesContract(null); setAssignAdminOrg(null);
   };
@@ -529,6 +533,27 @@ function Dashboard({ currentUser, onLogout }) {
     { key: 'transmittal', label: '# TRANSMITTAL' },
     { key: 'responsable', label: 'RESPONSABLE' },
   ];
+  // Quick "recency" filter options: how far back to look for docs that were
+  // registered or edited (based on the newer of created_at/updated_at).
+  const DOC_TIME_FILTER_OPTIONS = [
+    { value: '', label: 'Todo' },
+    { value: '24', label: 'Últimas 24 horas' },
+    { value: '48', label: 'Últimos 2 días' },
+    { value: '72', label: 'Últimos 3 días' },
+  ];
+  // A doc "changed" whenever it was created or last edited; take the newer.
+  const docRecency = (d) => {
+    const created = d.created_at ? new Date(d.created_at).getTime() : NaN;
+    const updated = d.updated_at ? new Date(d.updated_at).getTime() : NaN;
+    return Math.max(created || 0, updated || 0) || null;
+  };
+  const withinDocTimeFilter = (d) => {
+    if (!docTimeFilter) return true;
+    const ts = docRecency(d);
+    if (!ts) return false;
+    return Date.now() - ts <= Number(docTimeFilter) * 60 * 60 * 1000;
+  };
+
   // Filter fields laid out in the user's saved order. Unknown/new fields are
   // appended so the list stays complete even after the field set changes.
   const orderedFilterFields = useMemo(() => {
@@ -561,21 +586,21 @@ function Dashboard({ currentUser, onLogout }) {
     for (const f of DOC_FILTER_FIELDS) {
       // For field f, apply all active filters EXCEPT the one for f itself.
       const otherFilters = activeEntries.filter(([k]) => k !== f.key);
-      const base = otherFilters.length
-        ? docsWithFamilia.filter((d) =>
+      const base = (otherFilters.length ? docsWithFamilia.filter((d) =>
             otherFilters.every(([k, vals]) => {
               const dv = String(d[k] ?? '').toUpperCase();
               return vals.some((v) => String(v).toUpperCase() === dv);
             })
           )
-        : docsWithFamilia;
+        : docsWithFamilia).filter(withinDocTimeFilter);
       opts[f.key] = [...new Set(base.map((d) => d[f.key]).filter((v) => v != null && v !== ''))]
         .sort((a, b) => String(a).localeCompare(String(b), 'es'));
     }
     return opts;
-  }, [docsWithFamilia, docFilters]);
+  }, [docsWithFamilia, docFilters, docTimeFilter]);
   // docFilters maps field -> array of selected values (multi-select). A field
   // with selections keeps docs whose value is any of them; fields combine (AND).
+  // docTimeFilter narrows further by recency, combined by AND like every other filter.
   const visibleDocs = useMemo(() => {
     const active = Object.entries(docFilters).filter(([, v]) => Array.isArray(v) && v.length);
     let docs = active.length
@@ -584,10 +609,10 @@ function Dashboard({ currentUser, onLogout }) {
           return vals.some((v) => String(v).toUpperCase() === dv);
         }))
       : docsWithFamilia;
-    return docs;
-  }, [docsWithFamilia, docFilters]);
-  const anyDocFilter = Object.values(docFilters).some((v) => Array.isArray(v) && v.length);
-  const activeFilterCount = Object.values(docFilters).filter((v) => Array.isArray(v) && v.length).length;
+    return docs.filter(withinDocTimeFilter);
+  }, [docsWithFamilia, docFilters, docTimeFilter]);
+  const anyDocFilter = Object.values(docFilters).some((v) => Array.isArray(v) && v.length) || !!docTimeFilter;
+  const activeFilterCount = Object.values(docFilters).filter((v) => Array.isArray(v) && v.length).length + (docTimeFilter ? 1 : 0);
 
   // Familias que EXISTEN entre los documentos con seguimiento del recorrido.
   // Alimentan los subbotones que aparecen al activar 🧭 Recorrido.
@@ -727,7 +752,7 @@ function Dashboard({ currentUser, onLogout }) {
                         </span>
                         <span className="filters-popover-ctls">
                           {anyDocFilter && (
-                            <button className="chip" onClick={() => setDocFilters({})}>Limpiar</button>
+                            <button className="chip" onClick={() => { setDocFilters({}); setDocTimeFilter(''); }}>Limpiar</button>
                           )}
                           <button
                             className={`dock-ctl ${showFilterHelp ? 'dock-ctl-on' : ''}`}
@@ -743,6 +768,20 @@ function Dashboard({ currentUser, onLogout }) {
                         {showFilterHelp && (
                           <div className="doc-filters-hint">Ctrl+clic para elegir varios o quitar · arrastra ⠿ para reordenar los filtros</div>
                         )}
+                        <label className="report-filter doc-time-filter">
+                          <span className="report-filter-head">
+                            <Clock size={14} aria-hidden="true" />
+                            <span className="filter-label-text">RECIENTES</span>
+                          </span>
+                          <select
+                            value={docTimeFilter}
+                            onChange={(e) => setDocTimeFilter(e.target.value)}
+                          >
+                            {DOC_TIME_FILTER_OPTIONS.map((o) => (
+                              <option key={o.value} value={o.value}>{o.label}</option>
+                            ))}
+                          </select>
+                        </label>
                         <div className="report-filters doc-filters">
                           {orderedFilterFields.map((f) => (
                             <label
