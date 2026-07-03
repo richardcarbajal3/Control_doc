@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } fro
 import {
   TrendingUp, Layers, SearchCheck, CalendarDays, Target, Building2, ScrollText,
   ClipboardList, Scale, Repeat2, BarChart3, Building, Users, Landmark,
-  FolderKanban, FileText, Settings2, Link2,
+  FolderKanban, FileText, Settings2, Link2, Table2,
 } from 'lucide-react';
 
 const ContratosApp = lazy(() => import('./contratos/ContratosApp'));
@@ -17,6 +17,7 @@ import ProjectForm from './components/ProjectForm';
 import ContractList from './components/ContractList';
 import ContractForm from './components/ContractForm';
 import ContractLinkPanel from './components/ContractLinkPanel';
+import ExecutiveConsolidated from './components/ExecutiveConsolidated';
 import ClaimList from './components/ClaimList';
 import ClaimForm from './components/ClaimForm';
 import ClaimDetail from './components/ClaimDetail';
@@ -84,6 +85,7 @@ const SECTIONS = {
   claims: { label: 'Claims', icon: Scale },
   'change-orders': { label: 'Órd. Cambio', icon: Repeat2 },
   presentation: { label: 'CD_Reporte', icon: BarChart3 },
+  'exec-consolidated': { label: 'Consolidado', icon: Table2 },
   // Otros (carga de datos de apoyo y administración)
   companies: { label: 'Empresas', icon: Building },
   users: { label: 'Usuarios', role: 'admin', icon: Users },
@@ -102,7 +104,7 @@ const isDashTab = (key) => Object.prototype.hasOwnProperty.call(DASH_TABS, key);
 
 const NAV_GROUPS = [
   { key: 'proyectos', label: 'Proyectos', icon: FolderKanban, tabs: ['dash-executive', 'dash-consolidated', 'dash-detail', 'dash-daily', 'dash-kpis', 'projects', 'contracts', 'contract-links'] },
-  { key: 'documentos', label: 'Documentos', icon: FileText, tabs: ['documents', 'claims', 'change-orders', 'presentation'] },
+  { key: 'documentos', label: 'Documentos', icon: FileText, tabs: ['documents', 'claims', 'change-orders', 'presentation', 'exec-consolidated'] },
   { key: 'otros', label: 'Otros', icon: Settings2, tabs: ['companies', 'users', 'organizations'] },
 ];
 
@@ -649,6 +651,8 @@ function Dashboard({ currentUser, onLogout }) {
       <main className={`main${tab === 'documents' ? ' main-full' : ''}${isDashTab(tab) ? ' main-analisis' : ''}`}>
         {tab === 'presentation' ? (
           <PresentationReport />
+        ) : tab === 'exec-consolidated' ? (
+          <ExecutiveConsolidated />
         ) : tab === 'contract-links' ? (
           <ContractLinkPanel />
         ) : isDashTab(tab) ? (
