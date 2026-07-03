@@ -36,10 +36,37 @@ function ContractsResultBanner({ result }) {
   }
   const when = result.at ? new Date(result.at).toLocaleString('es-PE') : '';
   const kb = result.size ? Math.round(result.size / 1024) : null;
+  const m = result.master;
   return (
     <div style={{ background: 'var(--bg-secondary)', borderRadius: '6px', padding: '0.6rem 0.9rem', marginTop: '0.5rem', fontSize: '0.85rem' }}>
       <strong>Contratos sincronizados</strong> {when && <span style={{ color: 'var(--text-secondary)' }}>· {when}</span>}<br />
       Archivo descargado correctamente{kb != null ? ` · ${kb} KB` : ''}. Ábrelo en 📊 Análisis.
+      {/* Resultado del volcado a las fichas Proyectos y Contratos. */}
+      {m && m.error && (
+        <div className="form-error" style={{ marginTop: '0.5rem' }}>
+          No se pudieron alimentar Proyectos/Contratos: {m.error}
+        </div>
+      )}
+      {m && !m.error && (
+        <div style={{ marginTop: '0.5rem', color: 'var(--text-secondary)' }}>
+          Hoja leída: <strong>{m.sheet}</strong>{' · '}
+          Contratos: {m.contracts.inserted} nuevos, {m.contracts.updated} actualizados
+          {m.contracts.skipped ? `, ${m.contracts.skipped} omitidos` : ''}{' · '}
+          Proyectos: {m.projects.inserted} nuevos, {m.projects.updated} actualizados{' · '}
+          Organización: {m.orgId == null ? 'global (owner)' : `#${m.orgId}`}
+          {Array.isArray(m.errors) && m.errors.length > 0 && (
+            <div className="form-error" style={{ marginTop: '0.35rem' }}>
+              1er error: {m.errors[0].code ? `[${m.errors[0].code}] ` : ''}{m.errors[0].error}
+            </div>
+          )}
+        </div>
+      )}
+      {!m && (
+        <div className="field-hint" style={{ marginTop: '0.5rem' }}>
+          (Sin datos del volcado a Proyectos/Contratos: puede que el deploy con esa función aún no
+          estuviera activo. Vuelve a pulsar "Sincronizar contratos ahora".)
+        </div>
+      )}
     </div>
   );
 }
