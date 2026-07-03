@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } fro
 import {
   TrendingUp, Layers, SearchCheck, CalendarDays, Target, Building2, ScrollText,
   ClipboardList, Scale, Repeat2, BarChart3, Building, Users, Landmark,
-  FolderKanban, FileText, Settings2, Link2, Table2,
+  FolderKanban, FileText, Settings2, Link2,
   SlidersHorizontal, Tags, Compass, FileSpreadsheet, Plus, Columns3,
 } from 'lucide-react';
 
@@ -18,7 +18,6 @@ import ProjectForm from './components/ProjectForm';
 import ContractList from './components/ContractList';
 import ContractForm from './components/ContractForm';
 import ContractLinkPanel from './components/ContractLinkPanel';
-import ExecutiveConsolidated from './components/ExecutiveConsolidated';
 import ClaimList from './components/ClaimList';
 import ClaimForm from './components/ClaimForm';
 import ClaimDetail from './components/ClaimDetail';
@@ -79,11 +78,6 @@ const SECTIONS = {
   'dash-detail': { label: 'Detalle Adendas', icon: SearchCheck },
   'dash-daily': { label: 'Avance Diario', icon: CalendarDays },
   'dash-kpis': { label: 'Configurar KPIs', icon: Target },
-  // Estado operativo por contrato: documentos (incl. RFI/RNC), claims y
-  // órdenes de cambio enganchados por contract_id. Complementa al Reporte
-  // Ejecutivo (financiero, viene del Excel de Contratos) con lo operativo
-  // (viene de la propia base de Control Doc).
-  'contract-status': { label: 'Estado Operativo', icon: Table2 },
   projects: { label: 'Proyectos', icon: Building2 },
   contracts: { label: 'Contratos', icon: ScrollText },
   'contract-links': { label: 'Vínculos', role: 'admin', icon: Link2 },
@@ -109,7 +103,7 @@ const DASH_TABS = {
 const isDashTab = (key) => Object.prototype.hasOwnProperty.call(DASH_TABS, key);
 
 const NAV_GROUPS = [
-  { key: 'proyectos', label: 'Proyectos', icon: FolderKanban, tabs: ['dash-executive', 'dash-consolidated', 'dash-detail', 'dash-daily', 'dash-kpis', 'contract-status', 'projects', 'contracts', 'contract-links'] },
+  { key: 'proyectos', label: 'Proyectos', icon: FolderKanban, tabs: ['dash-executive', 'dash-consolidated', 'dash-detail', 'dash-daily', 'dash-kpis', 'projects', 'contracts', 'contract-links'] },
   { key: 'documentos', label: 'Documentos', icon: FileText, tabs: ['documents', 'claims', 'change-orders', 'presentation'] },
   { key: 'otros', label: 'Otros', icon: Settings2, tabs: ['companies', 'users', 'organizations'] },
 ];
@@ -693,8 +687,6 @@ function Dashboard({ currentUser, onLogout }) {
       <main className={`main${tab === 'documents' ? ' main-full' : ''}${isDashTab(tab) ? ' main-analisis' : ''}`}>
         {tab === 'presentation' ? (
           <PresentationReport />
-        ) : tab === 'contract-status' ? (
-          <ExecutiveConsolidated />
         ) : tab === 'contract-links' ? (
           <ContractLinkPanel />
         ) : isDashTab(tab) ? (
