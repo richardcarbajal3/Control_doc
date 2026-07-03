@@ -1,3 +1,4 @@
+import { forwardRef, useImperativeHandle } from 'react';
 import { IMPORT_CONFIGS } from '../lib/importConfig';
 import { buildOnedriveUrl } from '../lib/onedriveUrl';
 import { isRfiDoc } from '../lib/isRfi';
@@ -42,10 +43,14 @@ function rfiStatusBadge(doc) {
   return <span className="pill pill-info rfi-badge" title="Pendiente de respuesta">RFI · Pendiente</span>;
 }
 
-export default function DocumentList({ documents, onEdit, onDelete, draggable = false, highlightClaimIds = [], onRowClick, onedriveBaseUrl, hiddenKeys = [] }) {
+const DocumentList = forwardRef(function DocumentList({ documents, onEdit, onDelete, draggable = false, highlightClaimIds = [], onRowClick, onedriveBaseUrl, hiddenKeys = [] }, ref) {
   const hiddenSet = new Set(hiddenKeys);
   const visibleFields = FIELDS.filter((f) => !hiddenSet.has(f.key));
   const { widths, onResizeStart, resetColumn, resetAll } = useColumnWidths('docTableColWidths', FIELDS);
+
+  // Exposes resetAll so the parent toolbar can drive the "reset columns"
+  // action from a single icon button instead of duplicating this row's UI.
+  useImperativeHandle(ref, () => ({ resetAll }), [resetAll]);
 
   // Build context band entries from the first document (all rows share these values when hidden).
   const contextBand = hiddenKeys.length > 0 && documents.length > 0
@@ -80,16 +85,6 @@ export default function DocumentList({ documents, onEdit, onDelete, draggable = 
 
   return (
     <>
-    <div className="doc-table-tools">
-      <button
-        type="button"
-        className="btn btn-small btn-secondary"
-        onClick={resetAll}
-        title="Restablecer el ancho de todas las columnas a su valor por defecto"
-      >
-        ↔ Restablecer columnas
-      </button>
-    </div>
     {contextBand.length > 0 && (
       <div className="doc-context-band">
         {contextBand.map((e) => (
@@ -185,5 +180,7 @@ export default function DocumentList({ documents, onEdit, onDelete, draggable = 
     </div>
     </>
   );
-}
+});
+
+export default DocumentList;
 

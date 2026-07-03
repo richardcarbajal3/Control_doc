@@ -1346,14 +1346,6 @@ tr:last-child td {
   top: 0;
   z-index: 5;
 }
-/* Thin bar above the documents table with the "reset column widths" action.
-   flex:0 0 auto so it never steals space from the scrollable table below. */
-.doc-table-tools {
-  flex: 0 0 auto;
-  display: flex;
-  justify-content: flex-end;
-  margin-bottom: 0.4rem;
-}
 /* ── Redimensionado de columnas tipo Excel ──────────────────────────── */
 /* OJO: no fijar position:relative en el th — sobrescribiría el position:sticky
    del encabezado. Como sticky ya es un contexto posicionado, el tirador
@@ -1937,13 +1929,31 @@ body.col-resizing * {
 .pill-soft { background: #e2e8f0; color: #475569; }
 .journey-mode-tag { font-size: 0.6rem; padding: 0 0.3rem; vertical-align: middle; text-transform: lowercase; }
 
-/* Subbotones de familia que aparecen al activar el Recorrido. */
+/* Subbotones de familia que aparecen al activar el Recorrido. Colores más
+   vivos que el resto de botones secundarios/primarios de la app para que se
+   distingan de un vistazo como filtros contextuales de esta vista. */
 .journey-familias {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
   align-items: center;
   margin: 0 0 0.75rem;
+}
+.journey-familias .btn-secondary {
+  background: #ede9fe;
+  color: #5b21b6;
+  border: 1.5px solid #c4b5fd;
+}
+.journey-familias .btn-secondary:hover {
+  background: #ddd6fe;
+}
+.journey-familias .btn-primary {
+  background: #7c3aed;
+  box-shadow: 0 1px 4px rgba(124, 58, 237, 0.4);
+}
+.journey-familias .btn-primary:hover {
+  background: #6d28d9;
+  box-shadow: 0 2px 8px rgba(124, 58, 237, 0.45);
 }
 
 .rfi-journey-detail-row > td { background: #f8fafc; padding: 0.75rem 1rem; }
