@@ -90,17 +90,17 @@ export default function DocumentList({ documents, onEdit, onDelete, draggable = 
         ↔ Restablecer columnas
       </button>
     </div>
+    {contextBand.length > 0 && (
+      <div className="doc-context-band">
+        {contextBand.map((e) => (
+          <span key={e.label} className="doc-context-item">
+            <span className="doc-context-label">{e.label}</span>
+            <span className="doc-context-value">{e.value}</span>
+          </span>
+        ))}
+      </div>
+    )}
     <div className="doc-table-scroll">
-      {contextBand.length > 0 && (
-        <div className="doc-context-band">
-          {contextBand.map((e) => (
-            <span key={e.label} className="doc-context-item">
-              <span className="doc-context-label">{e.label}</span>
-              <span className="doc-context-value">{e.value}</span>
-            </span>
-          ))}
-        </div>
-      )}
       <table className="doc-table">
         <colgroup>
           {visibleFields.map((f) => {
