@@ -94,7 +94,7 @@ function buildStateJourney(key, docs) {
     sorted.find((d) => d !== inicio) ||
     null;
 
-  const atendido = sorted.some((d) => norm(d.status_g) === 'ATENDIDO');
+  const atendido = sorted.some((d) => norm(d.status_g) === 'ATENDIDO' || norm(d.status_g) === 'EMAIL ATENDIDO');
   const cerrado = !!cierre || atendido;
 
   let diasRespuesta = null;

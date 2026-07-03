@@ -14,7 +14,7 @@ const DOCUMENTS = [
   { key: 'status', label: 'TIPO DE FLUJO', type: 'texto',
     note: 'Antes "STATUS". Columna BD: status. ENVIADO / RECIBIDO (del transmittal)' },
   { key: 'status_g', label: 'ESTADO TRANSMITTAL', type: 'texto',
-    note: 'Antes "STATUS G". Columna BD: status_g. ATENDIDO / PENDIENTE (atención)' },
+    note: 'Antes "STATUS G". Columna BD: status_g. ATENDIDO / EMAIL ATENDIDO / PENDIENTE (atención; EMAIL ATENDIDO cuenta igual que ATENDIDO)' },
   { key: 'n_contrato', label: 'N° CONTRATO', type: 'texto' },
   { key: 'empresa', label: 'EMPRESA', type: 'texto' },
   { key: 'ruc', label: 'RUC', type: 'texto', note: 'RUC de la empresa' },

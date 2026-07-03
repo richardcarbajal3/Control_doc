@@ -14,7 +14,7 @@ const TYPE_ICONS = {
   'Informe': '📄',
 };
 
-const PENDING_UPPER = (s) => (s || '').toUpperCase().trim() !== 'ATENDIDO';
+const PENDING_UPPER = (s) => !['ATENDIDO', 'EMAIL ATENDIDO'].includes((s || '').toUpperCase().trim());
 
 export default function ClaimTimeline({ documents = [] }) {
   const sorted = [...documents].sort((a, b) => {

@@ -98,7 +98,7 @@ SaaS de gestión contractual y documental para empresas del sector minería y co
 - [~] Exportación a Excel / PDF por módulo *(CSV de pendientes implementado; falta PDF y resto de módulos.)*
 - [~] KPIs: días de atraso (regla SLA 3 días desde FECHA), máx. y promedio de atraso. *(Falta monto comprometido y días restantes de contrato.)*
 
-> **Regla de pendiente/atraso (implementada):** un documento está *pendiente* cuando `ESTADO TRANSMITTAL` (columna BD `status_g`) ≠ `ATENDIDO`; su vencimiento es **3 días** después de `FECHA`, y `días de atraso = hoy − (FECHA + 3)` mientras siga pendiente.
+> **Regla de pendiente/atraso (implementada):** un documento está *pendiente* cuando `ESTADO TRANSMITTAL` (columna BD `status_g`) no es `ATENDIDO` ni `EMAIL ATENDIDO` (ambos cuentan como atendido/aprobado); su vencimiento es **3 días** después de `FECHA`, y `días de atraso = hoy − (FECHA + 3)` mientras siga pendiente.
 
 ### 2.4 — Notificaciones
 

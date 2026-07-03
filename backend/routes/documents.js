@@ -38,8 +38,9 @@ async function assertClaimAcceptsDocs(body) {
   }
 }
 
-// A document is PENDING when STATUS G is not "ATENDIDO"; due 3 days after FECHA.
-const PENDING_SQL = "UPPER(TRIM(COALESCE(status_g,''))) <> 'ATENDIDO'";
+// A document is PENDING when STATUS G is not "ATENDIDO" (o "EMAIL ATENDIDO",
+// que cuenta igual como atendido/aprobado); due 3 days after FECHA.
+const PENDING_SQL = "UPPER(TRIM(COALESCE(status_g,''))) NOT IN ('ATENDIDO', 'EMAIL ATENDIDO')";
 const DIAS_ATRASO_SQL =
   "CASE WHEN fecha IS NOT NULL THEN GREATEST(0, (CURRENT_DATE - (fecha + INTERVAL '3 day')::date)) END";
 
