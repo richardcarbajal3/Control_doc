@@ -228,8 +228,8 @@ export default function ExecutiveView() {
     if (!operational) return null;
     if (!hasActiveFilters) return operational.totals;
     const acc: Record<string, number> = {
-      docs_pend: 0, docs_atrasados: 0, rfi_pend: 0, rfi_atrasados: 0,
-      rnc_pend: 0, rnc_atrasados: 0, claims_abiertos: 0, claims_total: 0,
+      docs_pend: 0, docs_atrasados: 0, rfi_total: 0, rfi_pend: 0, rfi_atrasados: 0,
+      rnc_total: 0, rnc_pend: 0, rnc_atrasados: 0, claims_abiertos: 0, claims_total: 0,
       co_total: 0, co_aprobadas: 0, co_monto_solicitado: 0, co_monto_aprobado: 0,
     };
     for (const c of kpiSource) {
@@ -237,8 +237,10 @@ export default function ExecutiveView() {
       if (!op) continue;
       acc.docs_pend += opNum(op.docs_pend);
       acc.docs_atrasados += opNum(op.docs_atrasados);
+      acc.rfi_total += opNum(op.rfi_total);
       acc.rfi_pend += opNum(op.rfi_pend);
       acc.rfi_atrasados += opNum(op.rfi_atrasados);
+      acc.rnc_total += opNum(op.rnc_total);
       acc.rnc_pend += opNum(op.rnc_pend);
       acc.rnc_atrasados += opNum(op.rnc_atrasados);
       acc.claims_abiertos += opNum(op.claims_abiertos);
@@ -437,8 +439,8 @@ export default function ExecutiveView() {
               <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-center">
                 {[
                   { label: 'Docs pend.', value: opNum(op.docs_pend), sub: `${opNum(op.docs_atrasados)} atras.`, danger: opNum(op.docs_atrasados) > 0 },
-                  { label: 'RFI pend.', value: opNum(op.rfi_pend), sub: `${opNum(op.rfi_atrasados)} atras.`, danger: opNum(op.rfi_atrasados) > 0 },
-                  { label: 'RNC pend.', value: opNum(op.rnc_pend), sub: `${opNum(op.rnc_atrasados)} atras.`, danger: opNum(op.rnc_atrasados) > 0 },
+                  { label: 'RFI', value: `${opNum(op.rfi_pend)}/${opNum(op.rfi_total)}`, sub: `pend. · ${opNum(op.rfi_atrasados)} atras.`, danger: opNum(op.rfi_atrasados) > 0 },
+                  { label: 'RNC', value: `${opNum(op.rnc_pend)}/${opNum(op.rnc_total)}`, sub: `pend. · ${opNum(op.rnc_atrasados)} atras.`, danger: opNum(op.rnc_atrasados) > 0 },
                   { label: 'Claims', value: `${opNum(op.claims_abiertos)}/${opNum(op.claims_total)}`, sub: 'abiertos', danger: false },
                   { label: 'OC', value: opNum(op.co_total), sub: `${opNum(op.co_aprobadas)} aprob.`, danger: false },
                   { label: 'OC aprob. $', value: opNum(op.co_monto_aprobado).toLocaleString('es-PE'), sub: `sol. ${opNum(op.co_monto_solicitado).toLocaleString('es-PE')}`, danger: false },
@@ -450,8 +452,25 @@ export default function ExecutiveView() {
                   </div>
                 ))}
               </div>
-              {(Object.keys(op.claims_by_status || {}).length > 0 || Object.keys(op.co_by_status || {}).length > 0) && (
+              {(Object.keys(op.rfi_by_status || {}).length > 0 || Object.keys(op.rnc_by_status || {}).length > 0 ||
+                Object.keys(op.claims_by_status || {}).length > 0 || Object.keys(op.co_by_status || {}).length > 0) && (
                 <div className="flex flex-wrap gap-3 text-[11px]">
+                  {Object.keys(op.rfi_by_status || {}).length > 0 && (
+                    <div className="flex items-center gap-1 flex-wrap">
+                      <span className="text-muted-foreground">RFI:</span>
+                      {Object.entries(op.rfi_by_status).map(([s, c]) => (
+                        <Badge key={s} variant="outline" className="text-[10px]">{s}: {c}</Badge>
+                      ))}
+                    </div>
+                  )}
+                  {Object.keys(op.rnc_by_status || {}).length > 0 && (
+                    <div className="flex items-center gap-1 flex-wrap">
+                      <span className="text-muted-foreground">RNC:</span>
+                      {Object.entries(op.rnc_by_status).map(([s, c]) => (
+                        <Badge key={s} variant="outline" className="text-[10px]">{s}: {c}</Badge>
+                      ))}
+                    </div>
+                  )}
                   {Object.keys(op.claims_by_status || {}).length > 0 && (
                     <div className="flex items-center gap-1 flex-wrap">
                       <span className="text-muted-foreground">Claims:</span>
@@ -1167,8 +1186,8 @@ export default function ExecutiveView() {
             <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
               {(() => { const t = operationalTotals ?? operational.totals; return [
                 { label: 'Docs pendientes', value: opNum(t.docs_pend), hint: `${opNum(t.docs_atrasados)} atrasados`, danger: opNum(t.docs_atrasados) > 0 },
-                { label: 'RFI pendientes', value: opNum(t.rfi_pend), hint: `${opNum(t.rfi_atrasados)} atrasados`, danger: opNum(t.rfi_atrasados) > 0 },
-                { label: 'RNC pendientes', value: opNum(t.rnc_pend), hint: `${opNum(t.rnc_atrasados)} atrasados`, danger: opNum(t.rnc_atrasados) > 0 },
+                { label: 'RFI', value: `${opNum(t.rfi_pend)}/${opNum(t.rfi_total)}`, hint: `pend. · ${opNum(t.rfi_atrasados)} atrasados`, danger: opNum(t.rfi_atrasados) > 0 },
+                { label: 'RNC', value: `${opNum(t.rnc_pend)}/${opNum(t.rnc_total)}`, hint: `pend. · ${opNum(t.rnc_atrasados)} atrasados`, danger: opNum(t.rnc_atrasados) > 0 },
                 { label: 'Claims abiertos', value: opNum(t.claims_abiertos), hint: `${opNum(t.claims_total)} en total` },
                 { label: 'Órd. de cambio', value: opNum(t.co_total), hint: `${opNum(t.co_aprobadas)} aprobadas` },
                 { label: 'OC solicitado', value: opNum(t.co_monto_solicitado).toLocaleString('es-PE'), hint: '' },
