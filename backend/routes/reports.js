@@ -86,6 +86,12 @@ router.get('/documents', async (req, res) => {
 // y con días de atraso > 0 (vence 3 días después de FECHA).
 const DOC_PENDING = "UPPER(TRIM(COALESCE(status_g,''))) <> 'ATENDIDO'";
 const DOC_ATRASO = `CASE WHEN fecha IS NOT NULL THEN GREATEST(0, (CURRENT_DATE - (fecha + INTERVAL '${SLA_DAYS} day')::date)) ELSE 0 END`;
+// Mismo criterio que frontend/src/lib/isRfi.js e isStateModeDoc: RFI por
+// código/descripción/tipo_doc; RNC como token separado (evita falsas alarmas
+// dentro de otra palabra). Correspondencia (RFI/RNC) se sigue por estado, no
+// por revisión, así que se reporta aparte del resto de documentos.
+const DOC_IS_RFI = "(documento_nro ILIKE '%RFI%' OR descripcion ILIKE '%RFI%' OR UPPER(TRIM(COALESCE(tipo_doc,''))) = 'RFI')";
+const DOC_IS_RNC = `(NOT ${DOC_IS_RFI} AND (COALESCE(tipo_doc,'') || ' ' || COALESCE(documento_nro,'') || ' ' || COALESCE(descripcion,'')) ~* '\\yRNC\\y')`;
 
 // Cláusula de organización reutilizable para una tabla dada. El owner
 // (superadmin) ve todo; el resto queda confinado a su organización.
@@ -108,7 +114,13 @@ router.get('/executive', async (req, res) => {
              COUNT(*)                                        AS docs_total,
              COUNT(*) FILTER (WHERE ${DOC_PENDING})          AS docs_pend,
              COUNT(*) FILTER (WHERE ${DOC_PENDING} AND ${DOC_ATRASO} > 0) AS docs_atrasados,
-             COALESCE(MAX((${DOC_ATRASO})) FILTER (WHERE ${DOC_PENDING}), 0) AS docs_max_atraso
+             COALESCE(MAX((${DOC_ATRASO})) FILTER (WHERE ${DOC_PENDING}), 0) AS docs_max_atraso,
+             COUNT(*) FILTER (WHERE ${DOC_IS_RFI})                              AS rfi_total,
+             COUNT(*) FILTER (WHERE ${DOC_IS_RFI} AND ${DOC_PENDING})           AS rfi_pend,
+             COUNT(*) FILTER (WHERE ${DOC_IS_RFI} AND ${DOC_PENDING} AND ${DOC_ATRASO} > 0) AS rfi_atrasados,
+             COUNT(*) FILTER (WHERE ${DOC_IS_RNC})                              AS rnc_total,
+             COUNT(*) FILTER (WHERE ${DOC_IS_RNC} AND ${DOC_PENDING})           AS rnc_pend,
+             COUNT(*) FILTER (WHERE ${DOC_IS_RNC} AND ${DOC_PENDING} AND ${DOC_ATRASO} > 0) AS rnc_atrasados
         FROM documents WHERE ${clause} GROUP BY contract_id`;
 
     const claimsByStatus = `
@@ -151,6 +163,12 @@ router.get('/executive', async (req, res) => {
               COALESCE(da.docs_pend,0)        AS docs_pend,
               COALESCE(da.docs_atrasados,0)   AS docs_atrasados,
               COALESCE(da.docs_max_atraso,0)  AS docs_max_atraso,
+              COALESCE(da.rfi_total,0)        AS rfi_total,
+              COALESCE(da.rfi_pend,0)         AS rfi_pend,
+              COALESCE(da.rfi_atrasados,0)    AS rfi_atrasados,
+              COALESCE(da.rnc_total,0)        AS rnc_total,
+              COALESCE(da.rnc_pend,0)         AS rnc_pend,
+              COALESCE(da.rnc_atrasados,0)    AS rnc_atrasados,
               COALESCE(ca.claims_total,0)     AS claims_total,
               COALESCE(ca.claims_abiertos,0)  AS claims_abiertos,
               COALESCE(ca.claims_by_status,'{}'::jsonb) AS claims_by_status,
@@ -178,6 +196,8 @@ router.get('/executive', async (req, res) => {
          COALESCE((SELECT docs_total      FROM da  WHERE contract_id IS NULL), 0) AS docs_total,
          COALESCE((SELECT docs_pend       FROM da  WHERE contract_id IS NULL), 0) AS docs_pend,
          COALESCE((SELECT docs_atrasados  FROM da  WHERE contract_id IS NULL), 0) AS docs_atrasados,
+         COALESCE((SELECT rfi_pend        FROM da  WHERE contract_id IS NULL), 0) AS rfi_pend,
+         COALESCE((SELECT rnc_pend        FROM da  WHERE contract_id IS NULL), 0) AS rnc_pend,
          COALESCE((SELECT claims_total    FROM ca  WHERE contract_id IS NULL), 0) AS claims_total,
          COALESCE((SELECT claims_abiertos FROM ca  WHERE contract_id IS NULL), 0) AS claims_abiertos,
          COALESCE((SELECT co_total        FROM coa WHERE contract_id IS NULL), 0) AS co_total`,
@@ -193,6 +213,10 @@ router.get('/executive', async (req, res) => {
       docs_total: t.docs_total + num(r.docs_total),
       docs_pend: t.docs_pend + num(r.docs_pend),
       docs_atrasados: t.docs_atrasados + num(r.docs_atrasados),
+      rfi_pend: t.rfi_pend + num(r.rfi_pend),
+      rfi_atrasados: t.rfi_atrasados + num(r.rfi_atrasados),
+      rnc_pend: t.rnc_pend + num(r.rnc_pend),
+      rnc_atrasados: t.rnc_atrasados + num(r.rnc_atrasados),
       claims_total: t.claims_total + num(r.claims_total),
       claims_abiertos: t.claims_abiertos + num(r.claims_abiertos),
       co_total: t.co_total + num(r.co_total),
@@ -201,6 +225,7 @@ router.get('/executive', async (req, res) => {
       co_monto_aprobado: t.co_monto_aprobado + num(r.co_monto_aprobado),
     }), {
       contracts: 0, docs_total: 0, docs_pend: 0, docs_atrasados: 0,
+      rfi_pend: 0, rfi_atrasados: 0, rnc_pend: 0, rnc_atrasados: 0,
       claims_total: 0, claims_abiertos: 0, co_total: 0, co_aprobadas: 0,
       co_monto_solicitado: 0, co_monto_aprobado: 0,
     });

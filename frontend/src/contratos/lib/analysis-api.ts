@@ -60,6 +60,45 @@ export async function deleteSnapshot(): Promise<void> {
   await json(await fetch('/api/analysis/snapshot', { method: 'DELETE' }));
 }
 
+// ── Reporte operativo (Control Doc): estado de documentos, RFI/RNC, claims y
+// órdenes de cambio por contrato, enganchados por la FK contract_id. Los
+// conteos llegan como string (bigint de Postgres); se coercen en la vista.
+export interface ContractOperational {
+  id: number;
+  code: string;
+  title: string;
+  status: string;
+  project_name: string | null;
+  docs_total: number | string;
+  docs_pend: number | string;
+  docs_atrasados: number | string;
+  docs_max_atraso: number | string;
+  rfi_total: number | string;
+  rfi_pend: number | string;
+  rfi_atrasados: number | string;
+  rnc_total: number | string;
+  rnc_pend: number | string;
+  rnc_atrasados: number | string;
+  claims_total: number | string;
+  claims_abiertos: number | string;
+  claims_by_status: Record<string, number>;
+  co_total: number | string;
+  co_aprobadas: number | string;
+  co_monto_solicitado: number | string;
+  co_monto_aprobado: number | string;
+  co_by_status: Record<string, number>;
+}
+export interface OperationalReport {
+  sla_days: number;
+  contracts: ContractOperational[];
+  sin_contrato: Record<string, number | string>;
+  totals: Record<string, number>;
+}
+
+export async function fetchOperationalReport(): Promise<OperationalReport> {
+  return json<OperationalReport>(await fetch('/api/reports/executive'));
+}
+
 export async function matchContracts(codes: string[]): Promise<Record<string, ContractMatch>> {
   if (codes.length === 0) return {};
   const body = await json<{ matches: Record<string, ContractMatch> }>(

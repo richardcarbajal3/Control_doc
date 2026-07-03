@@ -78,6 +78,11 @@ const SECTIONS = {
   'dash-detail': { label: 'Detalle Adendas', icon: SearchCheck },
   'dash-daily': { label: 'Avance Diario', icon: CalendarDays },
   'dash-kpis': { label: 'Configurar KPIs', icon: Target },
+  // Estado operativo por contrato: documentos (incl. RFI/RNC), claims y
+  // órdenes de cambio enganchados por contract_id. Complementa al Reporte
+  // Ejecutivo (financiero, viene del Excel de Contratos) con lo operativo
+  // (viene de la propia base de Control Doc).
+  'contract-status': { label: 'Estado Operativo', icon: Table2 },
   projects: { label: 'Proyectos', icon: Building2 },
   contracts: { label: 'Contratos', icon: ScrollText },
   'contract-links': { label: 'Vínculos', role: 'admin', icon: Link2 },
@@ -86,7 +91,6 @@ const SECTIONS = {
   claims: { label: 'Claims', icon: Scale },
   'change-orders': { label: 'Órd. Cambio', icon: Repeat2 },
   presentation: { label: 'CD_Reporte', icon: BarChart3 },
-  'exec-consolidated': { label: 'Consolidado', icon: Table2 },
   // Otros (carga de datos de apoyo y administración)
   companies: { label: 'Empresas', icon: Building },
   users: { label: 'Usuarios', role: 'admin', icon: Users },
@@ -104,8 +108,8 @@ const DASH_TABS = {
 const isDashTab = (key) => Object.prototype.hasOwnProperty.call(DASH_TABS, key);
 
 const NAV_GROUPS = [
-  { key: 'proyectos', label: 'Proyectos', icon: FolderKanban, tabs: ['dash-executive', 'dash-consolidated', 'dash-detail', 'dash-daily', 'dash-kpis', 'projects', 'contracts', 'contract-links'] },
-  { key: 'documentos', label: 'Documentos', icon: FileText, tabs: ['documents', 'claims', 'change-orders', 'presentation', 'exec-consolidated'] },
+  { key: 'proyectos', label: 'Proyectos', icon: FolderKanban, tabs: ['dash-executive', 'dash-consolidated', 'dash-detail', 'dash-daily', 'dash-kpis', 'contract-status', 'projects', 'contracts', 'contract-links'] },
+  { key: 'documentos', label: 'Documentos', icon: FileText, tabs: ['documents', 'claims', 'change-orders', 'presentation'] },
   { key: 'otros', label: 'Otros', icon: Settings2, tabs: ['companies', 'users', 'organizations'] },
 ];
 
@@ -687,7 +691,7 @@ function Dashboard({ currentUser, onLogout }) {
       <main className={`main${tab === 'documents' ? ' main-full' : ''}${isDashTab(tab) ? ' main-analisis' : ''}`}>
         {tab === 'presentation' ? (
           <PresentationReport />
-        ) : tab === 'exec-consolidated' ? (
+        ) : tab === 'contract-status' ? (
           <ExecutiveConsolidated />
         ) : tab === 'contract-links' ? (
           <ContractLinkPanel />
