@@ -104,24 +104,44 @@ router.delete('/snapshot', async (req, res) => {
 // POST /api/analysis/contract-match — solo lectura sobre contracts/companies.
 // body: { codes: string[] } (N° CONTRATO del Excel). Devuelve, por código,
 // el contrato registrado en el módulo Contratos si existe en la org.
+// El match es por código NORMALIZADO (mismo criterio que el resto de la app:
+// sin espacios ni mayúsculas/minúsculas), porque el Excel de Proyectos y el
+// módulo Contratos se digitan a mano por separado y a veces difieren por un
+// espacio. El resultado se indexa por el código ORIGINAL del Excel (no el de
+// la BD) para que el frontend pueda buscarlo tal cual lo tiene.
 router.post('/contract-match', async (req, res) => {
   const codes = Array.isArray(req.body && req.body.codes)
     ? [...new Set(req.body.codes.map((c) => String(c).trim()).filter(Boolean))]
     : [];
   if (codes.length === 0) return res.json({ matches: {} });
   try {
-    const params = [codes];
+    const normParams = [codes];
+    const { rows: normRows } = await pool.query(
+      'SELECT unnest($1::text[]) AS code, normalize_contract_code(unnest($1::text[])) AS norm',
+      normParams
+    );
+    const normByCode = new Map(normRows.map((r) => [r.code, r.norm]));
+    const norms = [...new Set(normRows.map((r) => r.norm).filter(Boolean))];
+    if (norms.length === 0) return res.json({ matches: {} });
+
+    const params = [norms];
     const oc = orgCond(req, params, 'ct.organization_id');
     const { rows } = await pool.query(
       `SELECT ct.id, ct.code, ct.title, ct.status, ct.currency, ct.amount,
+              normalize_contract_code(ct.code) AS norm,
               co.name AS contractor_name
          FROM contracts ct
          LEFT JOIN companies co ON co.id = ct.contractor_id
-        WHERE ct.code = ANY($1)${oc ? ` AND ${oc}` : ''}`,
+        WHERE normalize_contract_code(ct.code) = ANY($1)${oc ? ` AND ${oc}` : ''}`,
       params
     );
+    const byNorm = new Map(rows.map((r) => [r.norm, r]));
     const matches = {};
-    for (const r of rows) matches[r.code] = r;
+    for (const code of codes) {
+      const norm = normByCode.get(code);
+      const contract = norm && byNorm.get(norm);
+      if (contract) matches[code] = contract;
+    }
     res.json({ matches });
   } catch (err) {
     res.status(500).json({ error: err.message });

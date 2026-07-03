@@ -365,12 +365,22 @@ CREATE TABLE IF NOT EXISTS analysis_snapshots (
 
 -- Normaliza un número de contrato: sin espacios (extremos o internos) y en
 -- MAYÚSCULAS. IMMUTABLE para poder usarla en índices funcionales.
+-- El espacio "de más" que digitan a mano en Excel muchas veces no es un
+-- espacio ASCII normal sino uno "duro" (NBSP, U+00A0) o de ancho cero que
+-- copian/pegan sin darse cuenta; \s de Postgres no los reconoce, así que se
+-- normalizan a espacio común (o se eliminan) antes de aplicar \s+.
 CREATE OR REPLACE FUNCTION normalize_contract_code(txt text)
 RETURNS text
 LANGUAGE sql
 IMMUTABLE
 AS $$
-  SELECT UPPER(REGEXP_REPLACE(TRIM(COALESCE(txt, '')), '\s+', '', 'g'))
+  SELECT UPPER(REGEXP_REPLACE(
+    TRIM(COALESCE(
+      REPLACE(REPLACE(REPLACE(txt, CHR(160), ' '), CHR(8203), ''), CHR(65279), ''),
+      ''
+    )),
+    '\s+', '', 'g'
+  ))
 $$;
 
 -- FK dura (opcional) al contrato registrado. Aditiva; conserva n_contrato como
@@ -385,7 +395,12 @@ CREATE INDEX IF NOT EXISTS idx_claims_contract_id        ON claims (contract_id)
 CREATE INDEX IF NOT EXISTS idx_change_orders_contract_id ON change_orders (contract_id);
 
 -- Acelera el match normalizado contra contracts.code (por organización).
-CREATE INDEX IF NOT EXISTS idx_contracts_norm_code
+-- Se recrea en cada arranque (DROP + CREATE, no IF NOT EXISTS) porque es un
+-- índice funcional: si normalize_contract_code() cambia de definición, un
+-- índice ya construido sigue sirviendo los valores calculados con la versión
+-- vieja hasta que se reconstruye.
+DROP INDEX IF EXISTS idx_contracts_norm_code;
+CREATE INDEX idx_contracts_norm_code
   ON contracts (organization_id, normalize_contract_code(code));
 
 -- Equivalencias confirmadas por el usuario: "este texto = contrato X". raw_key
