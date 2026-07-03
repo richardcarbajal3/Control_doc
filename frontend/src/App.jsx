@@ -36,6 +36,7 @@ import PasteGrid from './components/PasteGrid';
 import PresentationReport from './components/PresentationReport';
 import RFIPanel from './components/RFIPanel';
 import DocJourneyList from './components/DocJourneyList';
+import { isTrackedDoc } from './lib/docJourney';
 import ChangeOrderList from './components/ChangeOrderList';
 import ChangeOrderForm from './components/ChangeOrderForm';
 import ChangeOrderDetail from './components/ChangeOrderDetail';
@@ -262,6 +263,8 @@ function Dashboard({ currentUser, onLogout }) {
   // Unified journey ("recorrido / trazabilidad") view: one row per root
   // document. RFI/RNC track by state over time; the rest track by revision.
   const [docJourney, setDocJourney] = useState(false);
+  // Familias seleccionadas como subbotones dentro del Recorrido. Vacío = todas.
+  const [journeyFamilias, setJourneyFamilias] = useState(() => new Set());
   const [linkBusy, setLinkBusy] = useState(false);
   const [docFilters, setDocFilters] = useState({});
   // Persisted custom order of the document filter segments (drag to reorder).
@@ -340,7 +343,7 @@ function Dashboard({ currentUser, onLogout }) {
     setShowForm(false); setShowImport(false); setEditing(null);
     setClaimDetail(null); setDocDetail(null); setClaimMode(false);
     setSelectedClaimIds([]); setClaimView('highlight'); setDocFilters({});
-    setShowFilters(false); setDocJourney(false);
+    setShowFilters(false); setDocJourney(false); setJourneyFamilias(new Set());
     setRolesContract(null); setAssignAdminOrg(null);
   };
   const selectTab = (key) => {
@@ -586,6 +589,39 @@ function Dashboard({ currentUser, onLogout }) {
   const anyDocFilter = Object.values(docFilters).some((v) => Array.isArray(v) && v.length);
   const activeFilterCount = Object.values(docFilters).filter((v) => Array.isArray(v) && v.length).length;
 
+  // Familias que EXISTEN entre los documentos con seguimiento del recorrido.
+  // Alimentan los subbotones que aparecen al activar 🧭 Recorrido.
+  const journeyFamiliaOptions = useMemo(
+    () => [...new Set(
+      visibleDocs.filter(isTrackedDoc).map((d) => d.familia).filter((v) => v != null && v !== '')
+    )].sort((a, b) => String(a).localeCompare(String(b), 'es')),
+    [visibleDocs]
+  );
+  // Documentos del recorrido acotados por las familias elegidas en los
+  // subbotones. Sin selección = todas las familias.
+  const journeyDocs = useMemo(
+    () => (journeyFamilias.size === 0
+      ? visibleDocs
+      : visibleDocs.filter((d) => journeyFamilias.has(d.familia))),
+    [visibleDocs, journeyFamilias]
+  );
+  const toggleJourneyFamilia = (fam) =>
+    setJourneyFamilias((prev) => {
+      const next = new Set(prev);
+      next.has(fam) ? next.delete(fam) : next.add(fam);
+      return next;
+    });
+  // Si cambia el conjunto de familias disponibles, descarta selecciones que ya
+  // no existen para que ningún subbotón quede "activo" sin datos detrás.
+  useEffect(() => {
+    setJourneyFamilias((prev) => {
+      if (prev.size === 0) return prev;
+      const valid = new Set(journeyFamiliaOptions);
+      const next = new Set([...prev].filter((f) => valid.has(f)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [journeyFamiliaOptions]);
+
   // Contract-group fields: n_contrato, empresa, contrato, descripcion_contrato are
   // all related to the same contract record. If ANY of them is filtered to a single
   // value the entire group is redundant in the table — hide all and show in the band.
@@ -810,7 +846,30 @@ function Dashboard({ currentUser, onLogout }) {
             ) : (
               <>
                 {tab === 'documents' && docJourney && (
-                  <DocJourneyList documents={visibleDocs} onRowClick={handleDocRowClick} onedriveBaseUrl={onedriveBaseUrl} />
+                  <>
+                    {journeyFamiliaOptions.length > 0 && (
+                      <div className="journey-familias" role="group" aria-label="Filtrar recorrido por familia">
+                        <button
+                          className={`btn btn-small ${journeyFamilias.size === 0 ? 'btn-primary' : 'btn-secondary'}`}
+                          title="Mostrar todas las familias"
+                          onClick={() => setJourneyFamilias(new Set())}
+                        >
+                          Todas
+                        </button>
+                        {journeyFamiliaOptions.map((fam) => (
+                          <button
+                            key={fam}
+                            className={`btn btn-small ${journeyFamilias.has(fam) ? 'btn-primary' : 'btn-secondary'}`}
+                            title={`Familia: ${fam}`}
+                            onClick={() => toggleJourneyFamilia(fam)}
+                          >
+                            {fam}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    <DocJourneyList documents={journeyDocs} onRowClick={handleDocRowClick} onedriveBaseUrl={onedriveBaseUrl} />
+                  </>
                 )}
                 {tab === 'documents' && !docJourney && (
                   claimMode ? (
