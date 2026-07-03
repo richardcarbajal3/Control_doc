@@ -211,6 +211,46 @@ export default function ExecutiveView() {
     return consolidated.some(c => c.items.some(i => i.specializedData.length > 0));
   }, [consolidated]);
 
+  // ¿Hay algún filtro activo (Clase / Estado / Categoría)? Se usa para que el
+  // card "Estado Operativo (Control Doc)" también responda a la segmentación,
+  // igual que los KPIs financieros.
+  const hasActiveFilters =
+    selectedContractClasses.length > 0 ||
+    selectedStates.length > 0 ||
+    selectedCategories.length > 0;
+
+  // Estado Operativo (Control Doc): totales que responden a los filtros. Sin
+  // filtros se muestran los totales globales de la organización (que incluyen
+  // contratos que quizá no estén en el Excel). Con cualquier filtro activo, se
+  // recalculan sumando el estado operativo de SOLO los contratos que
+  // sobreviven al filtro (kpiSource), casados por N° de contrato normalizado.
+  const operationalTotals = useMemo(() => {
+    if (!operational) return null;
+    if (!hasActiveFilters) return operational.totals;
+    const acc: Record<string, number> = {
+      docs_pend: 0, docs_atrasados: 0, rfi_pend: 0, rfi_atrasados: 0,
+      rnc_pend: 0, rnc_atrasados: 0, claims_abiertos: 0, claims_total: 0,
+      co_total: 0, co_aprobadas: 0, co_monto_solicitado: 0, co_monto_aprobado: 0,
+    };
+    for (const c of kpiSource) {
+      const op = operationalByCode.get(normContractKey(c.contractId));
+      if (!op) continue;
+      acc.docs_pend += opNum(op.docs_pend);
+      acc.docs_atrasados += opNum(op.docs_atrasados);
+      acc.rfi_pend += opNum(op.rfi_pend);
+      acc.rfi_atrasados += opNum(op.rfi_atrasados);
+      acc.rnc_pend += opNum(op.rnc_pend);
+      acc.rnc_atrasados += opNum(op.rnc_atrasados);
+      acc.claims_abiertos += opNum(op.claims_abiertos);
+      acc.claims_total += opNum(op.claims_total);
+      acc.co_total += opNum(op.co_total);
+      acc.co_aprobadas += opNum(op.co_aprobadas);
+      acc.co_monto_solicitado += opNum(op.co_monto_solicitado);
+      acc.co_monto_aprobado += opNum(op.co_monto_aprobado);
+    }
+    return acc;
+  }, [operational, hasActiveFilters, kpiSource, operationalByCode]);
+
   // Build a set of contract IDs from the state-filtered consolidated list for filtering individual contracts
   const stateFilteredContractIds = useMemo(() => {
     if (selectedStates.length === 0) return null;
@@ -1097,24 +1137,30 @@ export default function ExecutiveView() {
             </CardTitle>
             <CardDescription>
               Documentos, RFI/RNC, claims y órdenes de cambio consolidados por contrato (llave normalizada).
-              {opNum(operational.sin_contrato?.docs_total) + opNum(operational.sin_contrato?.claims_total) + opNum(operational.sin_contrato?.co_total) > 0 && (
-                <span className="ml-1 text-amber-600">
-                  Hay registros sin contrato vinculado — resuélvelos en Proyectos → Vínculos.
+              {hasActiveFilters ? (
+                <span className="ml-1 text-primary font-medium">
+                  Filtrado — {kpiSource.length} contrato(s) según la segmentación activa.
                 </span>
+              ) : (
+                opNum(operational.sin_contrato?.docs_total) + opNum(operational.sin_contrato?.claims_total) + opNum(operational.sin_contrato?.co_total) > 0 && (
+                  <span className="ml-1 text-amber-600">
+                    Hay registros sin contrato vinculado — resuélvelos en Proyectos → Vínculos.
+                  </span>
+                )
               )}
             </CardDescription>
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
-              {[
-                { label: 'Docs pendientes', value: opNum(operational.totals.docs_pend), hint: `${opNum(operational.totals.docs_atrasados)} atrasados`, danger: opNum(operational.totals.docs_atrasados) > 0 },
-                { label: 'RFI pendientes', value: opNum(operational.totals.rfi_pend), hint: `${opNum(operational.totals.rfi_atrasados)} atrasados`, danger: opNum(operational.totals.rfi_atrasados) > 0 },
-                { label: 'RNC pendientes', value: opNum(operational.totals.rnc_pend), hint: `${opNum(operational.totals.rnc_atrasados)} atrasados`, danger: opNum(operational.totals.rnc_atrasados) > 0 },
-                { label: 'Claims abiertos', value: opNum(operational.totals.claims_abiertos), hint: `${opNum(operational.totals.claims_total)} en total` },
-                { label: 'Órd. de cambio', value: opNum(operational.totals.co_total), hint: `${opNum(operational.totals.co_aprobadas)} aprobadas` },
-                { label: 'OC solicitado', value: opNum(operational.totals.co_monto_solicitado).toLocaleString('es-PE'), hint: '' },
-                { label: 'OC aprobado', value: opNum(operational.totals.co_monto_aprobado).toLocaleString('es-PE'), hint: '' },
-              ].map((k) => (
+              {(() => { const t = operationalTotals ?? operational.totals; return [
+                { label: 'Docs pendientes', value: opNum(t.docs_pend), hint: `${opNum(t.docs_atrasados)} atrasados`, danger: opNum(t.docs_atrasados) > 0 },
+                { label: 'RFI pendientes', value: opNum(t.rfi_pend), hint: `${opNum(t.rfi_atrasados)} atrasados`, danger: opNum(t.rfi_atrasados) > 0 },
+                { label: 'RNC pendientes', value: opNum(t.rnc_pend), hint: `${opNum(t.rnc_atrasados)} atrasados`, danger: opNum(t.rnc_atrasados) > 0 },
+                { label: 'Claims abiertos', value: opNum(t.claims_abiertos), hint: `${opNum(t.claims_total)} en total` },
+                { label: 'Órd. de cambio', value: opNum(t.co_total), hint: `${opNum(t.co_aprobadas)} aprobadas` },
+                { label: 'OC solicitado', value: opNum(t.co_monto_solicitado).toLocaleString('es-PE'), hint: '' },
+                { label: 'OC aprobado', value: opNum(t.co_monto_aprobado).toLocaleString('es-PE'), hint: '' },
+              ]; })().map((k) => (
                 <div key={k.label} className="border rounded-lg p-3 bg-blue-50/20">
                   <p className="text-[10px] text-muted-foreground uppercase tracking-wide">{k.label}</p>
                   <p className={cn('text-lg font-bold font-mono mt-1', k.danger ? 'text-red-600' : '')}>{k.value}</p>
