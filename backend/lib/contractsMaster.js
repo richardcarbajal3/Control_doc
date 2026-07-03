@@ -250,6 +250,52 @@ async function upsertContractsMaster({ buffer, orgId }) {
       if (c.razon_social) compByName.set(String(c.razon_social).trim().toUpperCase(), c.id);
     }
 
+    // Columnas LEGADAS (español) que sobreviven en instalaciones migradas desde
+    // el modelo anterior. Varias siguen con NOT NULL (p. ej. `titulo`), así que
+    // si escribimos solo las columnas en inglés (title, status, …) el INSERT
+    // revienta y la fila se omite. Detectamos en runtime cuáles existen y las
+    // rellenamos espejando el valor de su equivalente en inglés, con un valor
+    // no-nulo seguro para las que suelen ser obligatorias. En instalaciones
+    // limpias (sin estas columnas) el conjunto queda vacío y no se hace nada.
+    const { rows: colRows } = await client.query(
+      `SELECT column_name, is_nullable, data_type FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'contracts'`
+    );
+    const colMeta = new Map(colRows.map((r) => [r.column_name, r]));
+    // [columna legada, resolver(contract, contractorId)] — orden estable.
+    const LEGACY_MIRROR = [
+      ['titulo', (c) => c.title],
+      ['tipo', () => 'Work'],
+      ['estado', (c) => c.status || 'Draft'],
+      ['moneda', (c) => c.currency || 'USD'],
+      ['monto_original', (c) => (c.amount == null ? 0 : c.amount)],
+      ['descripcion', (c) => c.description],
+      ['contratista_id', (c, contractorId) => contractorId],
+      ['fecha_inicio', (c) => c.start_date],
+      ['fecha_fin', (c) => c.end_date],
+    ].filter(([col]) => colMeta.has(col));
+
+    // Fallback no-nulo por tipo, para columnas legadas NOT NULL sin valor espejo.
+    const notNullFallback = (dataType) => {
+      if (/char|text/.test(dataType)) return '';
+      if (/numeric|integer|double|real|decimal/.test(dataType)) return 0;
+      return null; // fechas u otros: se deja que la BD decida (raro que sea NOT NULL)
+    };
+    // Devuelve [{col, val}] de columnas legadas a incluir para este contrato:
+    // omite las nulas que sean opcionales; fuerza un valor a las NOT NULL.
+    const legacyEntriesFor = (c, contractorId) => {
+      const out = [];
+      for (const [col, resolve] of LEGACY_MIRROR) {
+        let val = resolve(c, contractorId);
+        if (val == null) {
+          if (colMeta.get(col).is_nullable === 'NO') val = notNullFallback(colMeta.get(col).data_type);
+          else continue; // opcional y sin valor -> no la escribimos
+        }
+        out.push({ col, val });
+      }
+      return out;
+    };
+
     // --- Contratos ---
     const conIdByCode = new Map();
     const { rows: existCon } = await client.query(`SELECT id, code FROM contracts WHERE ${orgCond}`, orgParams);
@@ -283,6 +329,8 @@ async function upsertContractsMaster({ buffer, orgId }) {
           put('description', c.description);
           put('project_id', projectId);
           put('contractor_id', contractorId);
+          // Mantiene las columnas legadas (español) en sincronía con las inglesas.
+          for (const { col, val } of legacyEntriesFor(c, contractorId)) { sets.push(`${col} = $${p++}`); vals.push(val); }
           sets.push(`extra_data = extra_data || $${p++}::jsonb`); vals.push(extra);
           sets.push('updated_at = NOW()');
           vals.push(existingId);
@@ -301,6 +349,9 @@ async function upsertContractsMaster({ buffer, orgId }) {
           put('description', c.description);
           put('project_id', projectId);
           put('contractor_id', contractorId);
+          // Rellena las columnas legadas NOT NULL (titulo, estado, …) que aún
+          // existan, para no violar la restricción y omitir la fila.
+          for (const { col, val } of legacyEntriesFor(c, contractorId)) { cols.push(col); vals.push(val); }
           cols.push('extra_data'); vals.push(extra);
           const ph = vals.map((_, k) => `$${k + 1}`);
           const { rows } = await client.query(
