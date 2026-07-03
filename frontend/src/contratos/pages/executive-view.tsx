@@ -3,7 +3,7 @@ import { useAppStore } from "@/store";
 import { Layout } from "@/components/layout";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Bar, BarChart, ResponsiveContainer, XAxis, YAxis, Tooltip, Cell, PieChart, Pie, CartesianGrid } from "recharts";
-import { DollarSign, FileText, Activity, TrendingUp, ShieldCheck, Lock, ChevronDown, ChevronRight, FilterX, Calendar, Clock, AlertTriangle, FileCheck, ArrowRight, Printer, Shield, Banknote, Tag, Building2, User, PanelLeftClose, PanelLeft } from "lucide-react";
+import { DollarSign, FileText, Activity, TrendingUp, ShieldCheck, Lock, ChevronDown, ChevronRight, FilterX, Calendar, Clock, AlertTriangle, FileCheck, ArrowRight, Printer, Shield, Banknote, Tag, Building2, User, PanelLeftClose, PanelLeft, SlidersHorizontal } from "lucide-react";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Button } from "@/components/ui/button";
@@ -793,55 +793,61 @@ export default function ExecutiveView() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mb-6 print:grid-cols-1">
         {/* Left Column: Title, Filters, KPIs */}
         <div className="lg:col-span-7 space-y-4">
-          <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-2 print:mb-2">
-            <div className="flex items-baseline gap-2">
-              <h2 className="text-xl font-heading font-bold text-foreground">Reporte Ejecutivo</h2>
-              <span className="text-xs text-muted-foreground print:hidden">Visión estratégica</span>
+          {/* Cabecera: título a la izquierda, exportar a la derecha */}
+          <div className="flex items-start justify-between gap-3 print:mb-2">
+            <div className="flex flex-col">
+              <h2 className="text-2xl font-heading font-bold text-foreground leading-tight">Reporte Ejecutivo</h2>
+              <span className="text-xs text-muted-foreground print:hidden">Visión estratégica de la cartera de contratos</span>
             </div>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 text-xs gap-2 shrink-0 print:hidden"
+              onClick={() => window.print()}
+            >
+              <Printer className="h-3 w-3" />
+              Exportar PDF
+            </Button>
+          </div>
 
-            <div className="flex flex-wrap items-center gap-2 w-full xl:w-auto print:hidden">
+          {/* Barra de filtros agrupada: rápida ubicación y segmentación */}
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 px-2.5 py-2 print:hidden">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground pr-1">
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              Filtros
+            </span>
+
+            <SlicerFilter
+              label="Clase:"
+              options={availableContractClasses}
+              selected={selectedContractClasses}
+              onSelectionChange={setSelectedContractClasses}
+            />
+
+            <SlicerFilter
+              label="Estado:"
+              options={availableStates}
+              selected={selectedStates}
+              onSelectionChange={setSelectedStates}
+            />
+
+            <div className="flex items-center gap-1 bg-background border rounded-lg p-1 ml-auto shadow-sm">
               <Button
-                variant="outline"
+                variant={viewMode === "type" ? "default" : "ghost"}
                 size="sm"
-                className="h-8 text-xs border-dashed gap-2"
-                onClick={() => window.print()}
+                onClick={() => { setViewMode("type"); setSelectedCategories([]); }}
+                className="text-xs h-7"
               >
-                <Printer className="h-3 w-3" />
-                Exportar PDF
+                Por Tipo Inversión
               </Button>
-
-              <SlicerFilter
-                label="Clase:"
-                options={availableContractClasses}
-                selected={selectedContractClasses}
-                onSelectionChange={setSelectedContractClasses}
-              />
-
-              <SlicerFilter
-                label="Estado:"
-                options={availableStates}
-                selected={selectedStates}
-                onSelectionChange={setSelectedStates}
-              />
-
-              <div className="flex items-center gap-2 bg-muted p-1 rounded-lg">
-                <Button
-                  variant={viewMode === "type" ? "default" : "ghost"}
-                  size="sm"
-                  onClick={() => { setViewMode("type"); setSelectedCategories([]); }}
-                  className="text-xs"
-                >
-                  Por Tipo Inversión
-                </Button>
-                <Button
-                  variant={viewMode === "group" ? "default" : "ghost"}
-                  size="sm"
-                  onClick={() => { setViewMode("group"); setSelectedCategories([]); }}
-                  className="text-xs"
-                >
-                  Por Grupo Inversión
-                </Button>
-              </div>
+              <Button
+                variant={viewMode === "group" ? "default" : "ghost"}
+                size="sm"
+                onClick={() => { setViewMode("group"); setSelectedCategories([]); }}
+                className="text-xs h-7"
+              >
+                Por Grupo Inversión
+              </Button>
             </div>
           </div>
 
@@ -855,26 +861,30 @@ export default function ExecutiveView() {
 
           {/* KPI Cards 2x2 */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Card>
+            <Card className="border-l-4 border-l-blue-500">
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-sm font-medium">Inversión Total</CardTitle>
-                <DollarSign className="h-4 w-4 text-muted-foreground" />
+                <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-blue-100 text-blue-600">
+                  <DollarSign className="h-4 w-4" />
+                </span>
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold font-mono">
+                <div className="text-2xl font-bold font-mono tracking-tight">
                   {totalInvestment.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })}
                 </div>
                 <p className="text-xs text-muted-foreground mt-1">Monto contratado (Sin IGV)</p>
               </CardContent>
             </Card>
 
-            <Card>
+            <Card className="border-l-4 border-l-green-500">
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-sm font-medium">Pagado a la Fecha</CardTitle>
-                <Activity className="h-4 w-4 text-muted-foreground" />
+                <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-green-100 text-green-600">
+                  <Activity className="h-4 w-4" />
+                </span>
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold font-mono text-green-600">
+                <div className="text-2xl font-bold font-mono tracking-tight text-green-600">
                   {totalPaid.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })}
                 </div>
                 <p className="text-xs text-muted-foreground mt-1">
@@ -883,20 +893,22 @@ export default function ExecutiveView() {
               </CardContent>
             </Card>
 
-            <Card>
+            <Card className="border-l-4 border-l-orange-500">
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-sm font-medium">Custodia Total (Ret. + Garantías)</CardTitle>
-                <Lock className="h-4 w-4 text-muted-foreground" />
+                <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-orange-100 text-orange-600">
+                  <Lock className="h-4 w-4" />
+                </span>
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold font-mono text-orange-600">
+                <div className="text-2xl font-bold font-mono tracking-tight text-orange-600">
                   {totalRetentionAndGuarantees.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })}
                 </div>
                 <p className="text-xs text-muted-foreground mt-1">Retenciones + Cartas Fianza</p>
               </CardContent>
             </Card>
 
-            <Card>
+            <Card className="border-l-4 border-l-slate-400">
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-sm font-medium">
                   Estado ({filteredByClassConsolidated.length})
@@ -911,7 +923,9 @@ export default function ExecutiveView() {
                     </Button>
                   )}
                 </CardTitle>
-                <FileText className="h-4 w-4 text-muted-foreground" />
+                <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
+                  <FileText className="h-4 w-4" />
+                </span>
               </CardHeader>
               <CardContent>
                 <div className="grid grid-cols-3 gap-1 text-center">
@@ -941,23 +955,22 @@ export default function ExecutiveView() {
             </Card>
           </div>
 
-          {/* Executive KPIs */}
+          {/* Executive KPIs — indicadores adicionales */}
           {executiveKpis.length > 0 && (
-            <div className="space-y-3">
-              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+            <div className="space-y-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Indicadores adicionales</p>
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2">
                 {executiveKpis.map((kpi) => (
-                  <Card key={kpi.label} className="border-dashed border-blue-200 bg-blue-50/20">
-                    <CardContent className="p-3">
-                      <p className="text-[10px] text-muted-foreground uppercase tracking-wide">{kpi.label}</p>
-                      <p className="text-lg font-bold font-mono mt-1">
-                        {kpi.format === 'currency'
-                          ? (kpi.value as number).toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: kpi.decimals })
-                          : kpi.format === 'percent'
-                          ? `${(kpi.value as number).toFixed(kpi.decimals)}%`
-                          : (kpi.value as number).toLocaleString('es-PE', { minimumFractionDigits: kpi.decimals, maximumFractionDigits: kpi.decimals })}
-                      </p>
-                    </CardContent>
-                  </Card>
+                  <div key={kpi.label} className="rounded-lg border bg-card px-3 py-2 shadow-sm">
+                    <p className="text-[10px] text-muted-foreground uppercase tracking-wide truncate" title={kpi.label}>{kpi.label}</p>
+                    <p className="text-base font-bold font-mono tracking-tight mt-0.5">
+                      {kpi.format === 'currency'
+                        ? (kpi.value as number).toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: kpi.decimals })
+                        : kpi.format === 'percent'
+                        ? `${(kpi.value as number).toFixed(kpi.decimals)}%`
+                        : (kpi.value as number).toLocaleString('es-PE', { minimumFractionDigits: kpi.decimals, maximumFractionDigits: kpi.decimals })}
+                    </p>
+                  </div>
                 ))}
               </div>
 
