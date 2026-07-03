@@ -3,6 +3,7 @@ const router = express.Router();
 const { pool } = require('../db');
 const { createBulkHandler } = require('../lib/bulkInsert');
 const { actorOrgId, orgCond } = require('../lib/scope');
+const { resolveContractIds } = require('../lib/contractLink');
 
 // Normaliza la moneda del Excel del usuario al enum del modelo (PEN/USD/EUR).
 // Cualquier valor no reconocido se conserva tal cual.
@@ -75,6 +76,9 @@ router.post('/bulk', createBulkHandler({
   transforms: { currency: normalizeCurrency, status: normalizeContractStatus },
   prepare: resolveCompanies,
   rowTransform: enrichRow,
+  // Al registrar contratos, enganchar los documentos/claims/OC que ya
+  // esperaban por ese número de contrato (contract_id NULL).
+  afterCommit: (req) => resolveContractIds(pool, actorOrgId(req)),
 }));
 
 router.get('/', async (req, res) => {
@@ -101,6 +105,145 @@ router.get('/', async (req, res) => {
       + ' ORDER BY ct.created_at DESC';
     const result = await pool.query(query, params);
     res.json(result.rows);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// =========================================================================
+// Reconciliación por número de contrato (llave compartida). Estos endpoints
+// van ANTES de GET /:id para que /unmatched y /aliases no caigan en :id.
+// =========================================================================
+
+// Números de contrato del registro (documentos/claims/OC) que NO matchean con
+// ningún contrato registrado. Cada uno trae conteos y una sugerencia (el
+// contrato cuyo código normalizado se parece más), para resolver en un clic.
+router.get('/unmatched', async (req, res) => {
+  try {
+    const scoped = !(req.user && req.user.role === 'superadmin');
+    const params = [];
+    let orgWhere = 'TRUE';
+    if (scoped) { params.push(req.user.organization_id); orgWhere = `organization_id = $1`; }
+    const { rows } = await pool.query(
+      `WITH u AS (
+         SELECT n_contrato, 'documents'     AS src FROM documents
+           WHERE contract_id IS NULL AND COALESCE(TRIM(n_contrato),'') <> '' AND ${orgWhere}
+         UNION ALL
+         SELECT n_contrato, 'claims'        AS src FROM claims
+           WHERE contract_id IS NULL AND COALESCE(TRIM(n_contrato),'') <> '' AND ${orgWhere}
+         UNION ALL
+         SELECT n_contrato, 'change_orders' AS src FROM change_orders
+           WHERE contract_id IS NULL AND COALESCE(TRIM(n_contrato),'') <> '' AND ${orgWhere}
+       )
+       SELECT TRIM(n_contrato) AS raw,
+              normalize_contract_code(n_contrato) AS norm,
+              COUNT(*) FILTER (WHERE src = 'documents')     AS doc_count,
+              COUNT(*) FILTER (WHERE src = 'claims')        AS claim_count,
+              COUNT(*) FILTER (WHERE src = 'change_orders') AS oc_count,
+              COUNT(*) AS total
+         FROM u
+        GROUP BY TRIM(n_contrato), normalize_contract_code(n_contrato)
+        ORDER BY total DESC, raw`,
+      params
+    );
+    const cparams = [];
+    let cWhere = '';
+    if (scoped) { cparams.push(req.user.organization_id); cWhere = 'WHERE organization_id = $1'; }
+    const { rows: contracts } = await pool.query(
+      `SELECT id, code, title, normalize_contract_code(code) AS norm FROM contracts ${cWhere} ORDER BY code`,
+      cparams
+    );
+    const items = rows.map((r) => {
+      let suggestion = null;
+      for (const c of contracts) {
+        if (!c.norm || !r.norm) continue;
+        if (c.norm.includes(r.norm) || r.norm.includes(c.norm)) { suggestion = { id: c.id, code: c.code, title: c.title }; break; }
+      }
+      return { ...r, suggestion };
+    });
+    res.json({ items, contracts: contracts.map(({ id, code, title }) => ({ id, code, title })) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Alias confirmados de la organización (con el contrato al que apuntan).
+router.get('/aliases', async (req, res) => {
+  try {
+    const params = [];
+    const oc = orgCond(req, params, 'a.organization_id');
+    const q = `SELECT a.id, a.raw_key, a.raw_sample, a.contract_id, a.created_at,
+                      ct.code AS contract_code, ct.title AS contract_title
+                 FROM contract_aliases a
+                 JOIN contracts ct ON ct.id = a.contract_id
+                ${oc ? `WHERE ${oc}` : ''}
+                ORDER BY a.created_at DESC`;
+    const { rows } = await pool.query(q, params);
+    res.json(rows);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Confirmar una equivalencia: "este texto (raw) = contrato contract_id".
+// Guarda el alias (normalizado) y resuelve de inmediato los vínculos pendientes.
+router.post('/aliases', async (req, res) => {
+  const raw = String(req.body && req.body.raw != null ? req.body.raw : '').trim();
+  const contractId = parseInt(req.body && req.body.contract_id, 10);
+  if (!raw || !Number.isFinite(contractId)) {
+    return res.status(400).json({ error: 'Se requieren raw y contract_id' });
+  }
+  try {
+    // El contrato debe existir en la organización del actor.
+    const cparams = [contractId];
+    let cq = 'SELECT id FROM contracts WHERE id = $1';
+    const oc = orgCond(req, cparams, 'organization_id');
+    if (oc) cq += ` AND ${oc}`;
+    const found = await pool.query(cq, cparams);
+    if (found.rows.length === 0) return res.status(404).json({ error: 'Contrato no encontrado' });
+
+    const orgId = actorOrgId(req);
+    const { rows: nr } = await pool.query('SELECT normalize_contract_code($1) AS norm', [raw]);
+    const norm = nr[0].norm;
+    if (!norm) return res.status(400).json({ error: 'El texto de contrato está vacío tras normalizar' });
+
+    await pool.query(
+      `INSERT INTO contract_aliases (organization_id, raw_key, raw_sample, contract_id)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (organization_id, raw_key)
+       DO UPDATE SET contract_id = EXCLUDED.contract_id, raw_sample = EXCLUDED.raw_sample`,
+      [orgId, norm, raw, contractId]
+    );
+    const resolved = await resolveContractIds(pool, orgId);
+    res.status(201).json({ ok: true, resolved });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Borrar un alias: además DESVINCULA las filas que se habían enganchado por él
+// (contract_id = ese contrato y número normalizado = raw_key), para que
+// reaparezcan en la bandeja y puedan re-mapearse.
+router.delete('/aliases/:id', async (req, res) => {
+  try {
+    const params = [req.params.id];
+    let q = 'SELECT id, raw_key, contract_id, organization_id FROM contract_aliases WHERE id = $1';
+    const oc = orgCond(req, params, 'organization_id');
+    if (oc) q += ` AND ${oc}`;
+    const found = await pool.query(q, params);
+    if (found.rows.length === 0) return res.status(404).json({ error: 'Alias no encontrado' });
+    const a = found.rows[0];
+    for (const t of ['documents', 'claims', 'change_orders']) {
+      await pool.query(
+        `UPDATE ${t} SET contract_id = NULL
+          WHERE contract_id = $1
+            AND organization_id IS NOT DISTINCT FROM $2
+            AND normalize_contract_code(n_contrato) = $3`,
+        [a.contract_id, a.organization_id, a.raw_key]
+      );
+    }
+    await pool.query('DELETE FROM contract_aliases WHERE id = $1', [a.id]);
+    res.json({ ok: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -154,6 +297,8 @@ router.post('/', async (req, res) => {
         status || 'Draft', description || null, actorOrgId(req)
       ]
     );
+    // Engancha documentos/claims/OC que esperaban por este número de contrato.
+    await resolveContractIds(pool, actorOrgId(req)).catch(() => {});
     res.status(201).json(result.rows[0]);
   } catch (err) {
     if (err.code === '23505') return res.status(409).json({ error: 'Código de contrato ya existe' });
@@ -191,6 +336,7 @@ router.put('/:id', async (req, res) => {
     q += ' RETURNING *';
     const result = await pool.query(q, params);
     if (result.rows.length === 0) return res.status(404).json({ error: 'Contrato no encontrado' });
+    await resolveContractIds(pool, actorOrgId(req)).catch(() => {});
     res.json(result.rows[0]);
   } catch (err) {
     if (err.code === '23505') return res.status(409).json({ error: 'Código de contrato ya existe' });

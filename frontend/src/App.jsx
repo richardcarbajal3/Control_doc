@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } fro
 import {
   TrendingUp, Layers, SearchCheck, CalendarDays, Target, Building2, ScrollText,
   ClipboardList, Scale, Repeat2, BarChart3, Building, Users, Landmark,
-  FolderKanban, FileText, Settings2,
+  FolderKanban, FileText, Settings2, Link2,
 } from 'lucide-react';
 
 const ContratosApp = lazy(() => import('./contratos/ContratosApp'));
@@ -16,6 +16,7 @@ import ProjectList from './components/ProjectList';
 import ProjectForm from './components/ProjectForm';
 import ContractList from './components/ContractList';
 import ContractForm from './components/ContractForm';
+import ContractLinkPanel from './components/ContractLinkPanel';
 import ClaimList from './components/ClaimList';
 import ClaimForm from './components/ClaimForm';
 import ClaimDetail from './components/ClaimDetail';
@@ -77,6 +78,7 @@ const SECTIONS = {
   'dash-kpis': { label: 'Configurar KPIs', icon: Target },
   projects: { label: 'Proyectos', icon: Building2 },
   contracts: { label: 'Contratos', icon: ScrollText },
+  'contract-links': { label: 'Vínculos', role: 'admin', icon: Link2 },
   // Documentos
   documents: { label: 'Registro', icon: ClipboardList },
   claims: { label: 'Claims', icon: Scale },
@@ -99,7 +101,7 @@ const DASH_TABS = {
 const isDashTab = (key) => Object.prototype.hasOwnProperty.call(DASH_TABS, key);
 
 const NAV_GROUPS = [
-  { key: 'proyectos', label: 'Proyectos', icon: FolderKanban, tabs: ['dash-executive', 'dash-consolidated', 'dash-detail', 'dash-daily', 'dash-kpis', 'projects', 'contracts'] },
+  { key: 'proyectos', label: 'Proyectos', icon: FolderKanban, tabs: ['dash-executive', 'dash-consolidated', 'dash-detail', 'dash-daily', 'dash-kpis', 'projects', 'contracts', 'contract-links'] },
   { key: 'documentos', label: 'Documentos', icon: FileText, tabs: ['documents', 'claims', 'change-orders', 'presentation'] },
   { key: 'otros', label: 'Otros', icon: Settings2, tabs: ['companies', 'users', 'organizations'] },
 ];
@@ -647,6 +649,8 @@ function Dashboard({ currentUser, onLogout }) {
       <main className={`main${tab === 'documents' ? ' main-full' : ''}${isDashTab(tab) ? ' main-analisis' : ''}`}>
         {tab === 'presentation' ? (
           <PresentationReport />
+        ) : tab === 'contract-links' ? (
+          <ContractLinkPanel />
         ) : isDashTab(tab) ? (
           <Suspense fallback={<div style={{padding:'2rem',textAlign:'center'}}>Cargando módulo de análisis...</div>}>
             <ContratosApp />

@@ -3,6 +3,7 @@ const router = express.Router();
 const { pool } = require('../db');
 const { createBulkHandler } = require('../lib/bulkInsert');
 const { actorOrgId, orgCond } = require('../lib/scope');
+const { resolveContractIds } = require('../lib/contractLink');
 
 // A document is PENDING when STATUS G is not "ATENDIDO" (case/space-insensitive).
 const PENDING_SQL = "UPPER(TRIM(COALESCE(d.status_g,''))) <> 'ATENDIDO'";
@@ -15,6 +16,7 @@ router.post('/bulk', createBulkHandler({
   table: 'claims',
   columns: ['code', 'title', 'type', 'n_contrato', 'status', 'description'],
   required: ['title'],
+  afterCommit: (req) => resolveContractIds(pool, actorOrgId(req)),
 }));
 
 // Listar claims con conteo de documentos y pendientes
@@ -79,6 +81,7 @@ router.post('/', async (req, res) => {
        VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
       [code || null, title.trim(), type || 'Otro', n_contrato || null, status || 'Abierto', description || null, actorOrgId(req)]
     );
+    await resolveContractIds(pool, actorOrgId(req)).catch(() => {});
     res.status(201).json(result.rows[0]);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -97,6 +100,10 @@ router.put('/:id', async (req, res) => {
     q += ' RETURNING *';
     const result = await pool.query(q, params);
     if (result.rows.length === 0) return res.status(404).json({ error: 'Claim no encontrado' });
+    if (Object.prototype.hasOwnProperty.call(req.body, 'n_contrato')) {
+      await pool.query('UPDATE claims SET contract_id = NULL WHERE id = $1', [req.params.id]).catch(() => {});
+      await resolveContractIds(pool, actorOrgId(req)).catch(() => {});
+    }
     res.json(result.rows[0]);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -154,6 +161,8 @@ router.post('/:id/documents', async (req, res) => {
           AND COALESCE(TRIM(d.n_contrato), '') <> ''`,
       [req.params.id, docId]
     );
+    // Si el claim acaba de heredar su número de contrato, resuelve su FK.
+    await resolveContractIds(pool, actorOrgId(req)).catch(() => {});
     res.status(201).json({ ok: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -219,6 +228,7 @@ router.post('/from-rfi/:docId', async (req, res) => {
       );
     }
 
+    await resolveContractIds(pool, orgId).catch(() => {});
     res.status(201).json(claim);
   } catch (err) {
     res.status(500).json({ error: err.message });
