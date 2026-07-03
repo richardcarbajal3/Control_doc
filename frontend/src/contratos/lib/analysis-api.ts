@@ -76,9 +76,11 @@ export interface ContractOperational {
   rfi_total: number | string;
   rfi_pend: number | string;
   rfi_atrasados: number | string;
+  rfi_by_status: Record<string, number>;
   rnc_total: number | string;
   rnc_pend: number | string;
   rnc_atrasados: number | string;
+  rnc_by_status: Record<string, number>;
   claims_total: number | string;
   claims_abiertos: number | string;
   claims_by_status: Record<string, number>;

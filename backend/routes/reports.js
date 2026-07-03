@@ -130,6 +130,22 @@ router.get('/executive', async (req, res) => {
              COUNT(*) FILTER (WHERE ${DOC_IS_RNC} AND ${DOC_PENDING} AND ${DOC_ATRASO} > 0) AS rnc_atrasados
         FROM documents WHERE ${clause} GROUP BY contract_id`;
 
+    // Desglose de RFI/RNC por su estado real (STATUS G), no por el binario
+    // pendiente/atrasado: así se ve cuántos hay abiertos, en curso, cerrados o
+    // atendidos. Correspondencia (RFI/RNC) se sigue por estado, no por revisión.
+    const rfiByStatus = `
+      SELECT contract_id,
+             COALESCE(NULLIF(TRIM(status_g),''), '(sin estado)') AS status,
+             COUNT(*) AS cnt
+        FROM documents WHERE ${clause} AND ${DOC_IS_RFI} GROUP BY contract_id, 2`;
+    const rncByStatus = `
+      SELECT contract_id,
+             COALESCE(NULLIF(TRIM(status_g),''), '(sin estado)') AS status,
+             COUNT(*) AS cnt
+        FROM documents WHERE ${clause} AND ${DOC_IS_RNC} GROUP BY contract_id, 2`;
+    const rfiAgg = `SELECT contract_id, jsonb_object_agg(status, cnt) AS rfi_by_status FROM rfis GROUP BY contract_id`;
+    const rncAgg = `SELECT contract_id, jsonb_object_agg(status, cnt) AS rnc_by_status FROM rncs GROUP BY contract_id`;
+
     const claimsByStatus = `
       SELECT contract_id,
              COALESCE(NULLIF(TRIM(status),''), '(sin estado)') AS status,
@@ -162,6 +178,8 @@ router.get('/executive', async (req, res) => {
     const ctClause = req.user && req.user.role === 'superadmin' ? 'TRUE' : 'ct.organization_id = $1';
     const perContract = await pool.query(
       `WITH da AS (${docsAgg}),
+            rfis AS (${rfiByStatus}), rfa AS (${rfiAgg}),
+            rncs AS (${rncByStatus}), rna AS (${rncAgg}),
             cs AS (${claimsByStatus}), ca AS (${claimsAgg}),
             cos AS (${coByStatus}),   coa AS (${coAgg})
        SELECT ct.id, ct.code, ct.title, ct.status, ct.amount, ct.currency,
@@ -173,9 +191,11 @@ router.get('/executive', async (req, res) => {
               COALESCE(da.rfi_total,0)        AS rfi_total,
               COALESCE(da.rfi_pend,0)         AS rfi_pend,
               COALESCE(da.rfi_atrasados,0)    AS rfi_atrasados,
+              COALESCE(rfa.rfi_by_status,'{}'::jsonb) AS rfi_by_status,
               COALESCE(da.rnc_total,0)        AS rnc_total,
               COALESCE(da.rnc_pend,0)         AS rnc_pend,
               COALESCE(da.rnc_atrasados,0)    AS rnc_atrasados,
+              COALESCE(rna.rnc_by_status,'{}'::jsonb) AS rnc_by_status,
               COALESCE(ca.claims_total,0)     AS claims_total,
               COALESCE(ca.claims_abiertos,0)  AS claims_abiertos,
               COALESCE(ca.claims_by_status,'{}'::jsonb) AS claims_by_status,
@@ -187,6 +207,8 @@ router.get('/executive', async (req, res) => {
          FROM contracts ct
          LEFT JOIN projects p ON p.id = ct.project_id
          LEFT JOIN da  ON da.contract_id  = ct.id
+         LEFT JOIN rfa ON rfa.contract_id = ct.id
+         LEFT JOIN rna ON rna.contract_id = ct.id
          LEFT JOIN ca  ON ca.contract_id  = ct.id
          LEFT JOIN coa ON coa.contract_id = ct.id
         WHERE ${ctClause}
@@ -220,8 +242,10 @@ router.get('/executive', async (req, res) => {
       docs_total: t.docs_total + num(r.docs_total),
       docs_pend: t.docs_pend + num(r.docs_pend),
       docs_atrasados: t.docs_atrasados + num(r.docs_atrasados),
+      rfi_total: t.rfi_total + num(r.rfi_total),
       rfi_pend: t.rfi_pend + num(r.rfi_pend),
       rfi_atrasados: t.rfi_atrasados + num(r.rfi_atrasados),
+      rnc_total: t.rnc_total + num(r.rnc_total),
       rnc_pend: t.rnc_pend + num(r.rnc_pend),
       rnc_atrasados: t.rnc_atrasados + num(r.rnc_atrasados),
       claims_total: t.claims_total + num(r.claims_total),
@@ -232,7 +256,8 @@ router.get('/executive', async (req, res) => {
       co_monto_aprobado: t.co_monto_aprobado + num(r.co_monto_aprobado),
     }), {
       contracts: 0, docs_total: 0, docs_pend: 0, docs_atrasados: 0,
-      rfi_pend: 0, rfi_atrasados: 0, rnc_pend: 0, rnc_atrasados: 0,
+      rfi_total: 0, rfi_pend: 0, rfi_atrasados: 0,
+      rnc_total: 0, rnc_pend: 0, rnc_atrasados: 0,
       claims_total: 0, claims_abiertos: 0, co_total: 0, co_aprobadas: 0,
       co_monto_solicitado: 0, co_monto_aprobado: 0,
     });
