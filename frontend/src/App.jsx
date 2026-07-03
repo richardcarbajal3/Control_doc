@@ -3,6 +3,7 @@ import {
   TrendingUp, Layers, SearchCheck, CalendarDays, Target, Building2, ScrollText,
   ClipboardList, Scale, Repeat2, BarChart3, Building, Users, Landmark,
   FolderKanban, FileText, Settings2, Link2, Table2,
+  SlidersHorizontal, Tags, Compass, FileSpreadsheet, Plus,
 } from 'lucide-react';
 
 const ContratosApp = lazy(() => import('./contratos/ContratosApp'));
@@ -713,10 +714,12 @@ function Dashboard({ currentUser, onLogout }) {
               {tab === 'documents' && (
                 <div className="filters-dropdown" ref={filtersRef}>
                   <button
-                    className={`btn ${anyDocFilter ? 'btn-primary' : 'btn-secondary'}`}
+                    className={`btn btn-icon ${anyDocFilter ? 'btn-primary' : 'btn-secondary'}`}
                     onClick={() => setShowFilters((v) => !v)}
+                    title={`Filtros${activeFilterCount ? ` (${activeFilterCount})` : ''}`}
                   >
-                    ⚙ Filtros{activeFilterCount ? ` (${activeFilterCount})` : ''}
+                    <SlidersHorizontal size={16} aria-hidden="true" />
+                    {activeFilterCount > 0 && <span className="btn-icon-badge">{activeFilterCount}</span>}
                   </button>
                   {showFilters && (
                     <div
@@ -795,38 +798,38 @@ function Dashboard({ currentUser, onLogout }) {
               )}
               {tab === 'documents' && isAdmin && (
                 <button
-                  className={`btn btn-secondary`}
+                  className="btn btn-icon btn-secondary"
                   onClick={() => setShowClassification(true)}
                   title="Reglas de clasificación de documentos por familia"
                 >
-                  🗂 Clasificación
+                  <Tags size={16} aria-hidden="true" />
                 </button>
               )}
               {tab === 'documents' && (
                 <button
-                  className={`btn ${docJourney ? 'btn-primary' : 'btn-secondary'}`}
+                  className={`btn btn-icon ${docJourney ? 'btn-primary' : 'btn-secondary'}`}
                   title="Recorrido / trazabilidad: agrupa por documento raíz. RFI/RNC siguen el estado en el tiempo; los demás siguen la revisión (manda la mayor: A<B<…<0<1<…). Excluye documentos informativos."
                   onClick={() => setDocJourney((v) => !v)}
                 >
-                  🧭 Recorrido
+                  <Compass size={16} aria-hidden="true" />
                 </button>
               )}
               {tab === 'documents' && (
                 <button
-                  className={`btn ${claimMode ? 'btn-primary' : 'btn-secondary'}`}
+                  className={`btn btn-icon ${claimMode ? 'btn-primary' : 'btn-secondary'}`}
                   title={claimMode ? 'Salir del modo de vinculación a Claims' : 'Vincular documentos a Claims'}
                   onClick={() => { setClaimMode((v) => !v); setSelectedClaimIds([]); setClaimView('highlight'); }}
                 >
-                  🔗 Claims
+                  <Link2 size={16} aria-hidden="true" />
                 </button>
               )}
               {importConfig && (
-                <button className="btn btn-secondary" onClick={() => setShowImport(true)} title="Pegar filas desde Excel">
-                  📋 Excel
+                <button className="btn btn-icon btn-secondary" onClick={() => setShowImport(true)} title="Pegar filas desde Excel">
+                  <FileSpreadsheet size={16} aria-hidden="true" />
                 </button>
               )}
-              <button className="btn btn-primary" onClick={openCreate} title={`Nuevo ${cfg.label}`}>
-                + Nuevo
+              <button className="btn btn-icon btn-primary" onClick={openCreate} title={`Nuevo ${cfg.label}`}>
+                <Plus size={16} aria-hidden="true" />
               </button>
             </div>
             </div>
