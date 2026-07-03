@@ -162,6 +162,13 @@ body {
 }
 
 .sidebar-group { margin-bottom: 0.5rem; }
+/* Raya divisora horizontal entre grupos (Proyectos | Documentos | Otros).
+   Separa visualmente las secciones sin ocupar espacio extra; útil sobre todo
+   con el sidebar colapsado, donde las etiquetas de grupo no se muestran. */
+.sidebar-group + .sidebar-group {
+  border-top: 1px solid rgba(255,255,255,0.12);
+  padding-top: 0.5rem;
+}
 .sidebar-group-label {
   display: flex;
   align-items: center;
