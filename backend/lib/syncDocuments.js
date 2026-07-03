@@ -123,6 +123,15 @@ function rowsFromWorkbook(buffer, sheetName) {
 //      DOCUMENTO NRO, no hay nada confiable con qué correlacionarla: se
 //      inserta tal cual (se completará/fusionará en una sync posterior en
 //      cuanto tenga alguno de esos tres datos).
+// Normaliza un valor de columna para comparar "¿cambió de verdad?" entre lo
+// que trae el Excel y lo que ya está en la BD, sin falsos positivos por tipos
+// distintos (Date vs 'YYYY-MM-DD') o espacios.
+function normSyncValue(v) {
+  if (v == null) return '';
+  if (v instanceof Date) return v.toISOString().slice(0, 10);
+  return String(v).trim();
+}
+
 function draftDifferentiator(item, descripcion) {
   const it = String(item == null ? '' : item).trim();
   if (it) return `item:${it}`;
@@ -140,9 +149,13 @@ async function upsertRows(rows, orgId) {
     const draftKeyOf = (t, diff) => `${String(t).trim()}||${diff}`;
     const existing = new Map(); // exactKeyOf(transmittal, documento_nro) -> id
     const drafts = new Map();   // draftKeyOf(transmittal, diferenciador) -> id (solo registros con documento_nro vacío)
+    const byId = new Map();     // id -> fila completa actual, para detectar si algo cambió de verdad
     const orgCond = orgId == null ? 'organization_id IS NULL' : 'organization_id = $1';
+    const cols = ['status', 'status_g', 'n_contrato', 'empresa', 'ruc', 'contrato', 'descripcion_contrato',
+      'fecha', 'transmittal', 'item', 'referencia', 'documento_nro', 'rev', 'descripcion',
+      'tipo_doc', 'status_contratista', 'responsable'];
     const { rows: cur } = await client.query(
-      `SELECT id, transmittal, item, documento_nro, descripcion FROM documents WHERE ${orgCond}`,
+      `SELECT id, extra_data, ${cols.join(', ')} FROM documents WHERE ${orgCond}`,
       orgId == null ? [] : [orgId]
     );
     for (const d of cur) {
@@ -154,11 +167,8 @@ async function upsertRows(rows, orgId) {
         const diff = draftDifferentiator(d.item, d.descripcion);
         if (diff) drafts.set(draftKeyOf(t, diff), d.id);
       }
+      byId.set(d.id, d);
     }
-
-    const cols = ['status', 'status_g', 'n_contrato', 'empresa', 'ruc', 'contrato', 'descripcion_contrato',
-      'fecha', 'transmittal', 'item', 'referencia', 'documento_nro', 'rev', 'descripcion',
-      'tipo_doc', 'status_contratista', 'responsable'];
 
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i];
@@ -178,14 +188,24 @@ async function upsertRows(rows, orgId) {
         await client.query('SAVEPOINT sp');
         if (matchId != null) {
           // UPDATE solo de las columnas presentes (no pisa con null lo no enviado).
+          const old = byId.get(matchId);
+          let changed = false;
           const sets = [];
           const vals = [];
           let p = 1;
           for (const c of cols) {
-            if (c in row) { sets.push(`${c} = $${p++}`); vals.push(row[c]); }
+            if (c in row) {
+              sets.push(`${c} = $${p++}`); vals.push(row[c]);
+              if (old && normSyncValue(row[c]) !== normSyncValue(old[c])) changed = true;
+            }
           }
           sets.push(`extra_data = $${p++}`); vals.push(extra);
-          sets.push('updated_at = NOW()');
+          if (old && extra !== JSON.stringify(old.extra_data || {})) changed = true;
+          // Solo se toca updated_at cuando algo del contenido realmente cambió:
+          // el sync corre cada 15 min y reescribe todas las filas del Excel,
+          // así que sin esta guarda TODO documento aparecería "recién editado"
+          // en cada corrida, inutilizando el filtro de recencia en Documentos.
+          if (changed) sets.push('updated_at = NOW()');
           vals.push(matchId);
           await client.query(`UPDATE documents SET ${sets.join(', ')} WHERE id = $${p}`, vals);
           // Actualiza los mapas para que corridas posteriores en el mismo batch usen la clave nueva.
