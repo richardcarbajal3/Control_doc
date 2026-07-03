@@ -36,11 +36,12 @@ export default function ExecutiveView() {
   // Reporte operativo (Control Doc) desde la API, para inyectar el estado de
   // documentos/RFI/RNC/claims/OC en este Reporte Ejecutivo.
   const [operational, setOperational] = useState<OperationalReport | null>(null);
+  const [operationalError, setOperationalError] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
     fetchOperationalReport()
-      .then((r) => { if (alive) setOperational(r); })
-      .catch(() => { if (alive) setOperational(null); });
+      .then((r) => { if (alive) { setOperational(r); setOperationalError(null); } })
+      .catch((e) => { if (alive) { setOperational(null); setOperationalError(e?.message || 'Error desconocido'); } });
     return () => { alive = false; };
   }, []);
   // Índice por código de contrato normalizado, para casar con el N° del Excel.
@@ -1080,6 +1081,13 @@ export default function ExecutiveView() {
       {/* Estado Operativo (Control Doc): documentos, RFI/RNC, claims y OC por
           contrato, desde la base de datos. Complementa las cifras financieras
           del Excel de arriba. */}
+      {operationalError && (
+        <Card className="mb-8 border-l-4 border-l-red-500 print:hidden">
+          <CardContent className="py-3 text-sm text-red-700">
+            No se pudo cargar el Estado Operativo (Control Doc): {operationalError}
+          </CardContent>
+        </Card>
+      )}
       {operational && (
         <Card className="mb-8 border-l-4 border-l-blue-500">
           <CardHeader>
