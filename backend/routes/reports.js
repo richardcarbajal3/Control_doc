@@ -14,7 +14,7 @@ function buildCte(req) {
     WITH d AS (
       SELECT
         doc.*,
-        (UPPER(TRIM(COALESCE(doc.status_g,''))) <> 'ATENDIDO') AS is_pending,
+        (UPPER(TRIM(COALESCE(doc.status_g,''))) NOT IN ('ATENDIDO', 'EMAIL ATENDIDO')) AS is_pending,
         CASE WHEN doc.fecha IS NOT NULL
           THEN GREATEST(0, (CURRENT_DATE - (doc.fecha + INTERVAL '${SLA_DAYS} day')::date))
         END AS dias_atraso
@@ -88,9 +88,10 @@ router.get('/documents', async (req, res) => {
 // pero este endpoint sigue siendo necesario para el card embebido.
 // =========================================================================
 
-// Documento pendiente = STATUS G distinto de "ATENDIDO"; atrasado = pendiente
-// y con días de atraso > 0 (vence 3 días después de FECHA).
-const DOC_PENDING = "UPPER(TRIM(COALESCE(status_g,''))) <> 'ATENDIDO'";
+// Documento pendiente = STATUS G distinto de "ATENDIDO" / "EMAIL ATENDIDO"
+// (ambos cuentan como atendido/aprobado); atrasado = pendiente y con días de
+// atraso > 0 (vence 3 días después de FECHA).
+const DOC_PENDING = "UPPER(TRIM(COALESCE(status_g,''))) NOT IN ('ATENDIDO', 'EMAIL ATENDIDO')";
 const DOC_ATRASO = `CASE WHEN fecha IS NOT NULL THEN GREATEST(0, (CURRENT_DATE - (fecha + INTERVAL '${SLA_DAYS} day')::date)) ELSE 0 END`;
 // Mismo criterio que frontend/src/lib/isRfi.js e isStateModeDoc: RFI por
 // código/descripción/tipo_doc; RNC como token separado (evita falsas alarmas

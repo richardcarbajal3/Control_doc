@@ -6,7 +6,8 @@ const { actorOrgId, orgCond } = require('../lib/scope');
 const { resolveContractIds } = require('../lib/contractLink');
 
 // A document is PENDING when STATUS G is not "ATENDIDO" (case/space-insensitive).
-const PENDING_SQL = "UPPER(TRIM(COALESCE(d.status_g,''))) <> 'ATENDIDO'";
+// "EMAIL ATENDIDO" cuenta igual como atendido/aprobado.
+const PENDING_SQL = "UPPER(TRIM(COALESCE(d.status_g,''))) NOT IN ('ATENDIDO', 'EMAIL ATENDIDO')";
 // Days overdue: a document is due 3 days after its FECHA (date of entry).
 const DIAS_ATRASO_SQL =
   "CASE WHEN d.fecha IS NOT NULL THEN GREATEST(0, (CURRENT_DATE - (d.fecha + INTERVAL '3 day')::date)) END";

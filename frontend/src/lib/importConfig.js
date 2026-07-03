@@ -10,7 +10,7 @@ export const IMPORT_CONFIGS = {
       // atención (atendido/pendiente). Las columnas en BD siguen siendo status y
       // status_g; solo cambian las etiquetas.
       { key: 'status', label: 'TIPO DE FLUJO', options: ['ENVIADO', 'RECIBIDO'], colWidth: 60 },
-      { key: 'status_g', label: 'ESTADO TRANSMITTAL', options: ['ATENDIDO', 'PENDIENTE'], colWidth: 72 },
+      { key: 'status_g', label: 'ESTADO TRANSMITTAL', options: ['ATENDIDO', 'EMAIL ATENDIDO', 'PENDIENTE'], colWidth: 72 },
       { key: 'n_contrato', label: 'N° CONTRATO', colWidth: 100 },
       { key: 'ruc', label: 'RUC', colWidth: 90 },
       { key: 'empresa', label: 'EMPRESA', colWidth: 52 },
