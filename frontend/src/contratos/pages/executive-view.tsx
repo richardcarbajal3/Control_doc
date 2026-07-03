@@ -15,6 +15,14 @@ import { cn } from "@/lib/utils";
 import { aggregateSpecializedData, computeExecutiveKpis, computeContractKpis, EXECUTIVE_KPIS, type AggregatedSheetData, type AggregatedField, type ComputedKpi } from "@/lib/specialized-sheets-config";
 import type { ConsolidatedContract } from "@/lib/excel-processor";
 import { useKpiConfigStore, getEffectiveKpis } from "@/lib/kpi-store";
+import { fetchOperationalReport, type OperationalReport, type ContractOperational } from "@/lib/analysis-api";
+
+// Coerción numérica (los conteos llegan como string desde Postgres).
+const opNum = (v: unknown) => Number(v || 0);
+// Misma normalización que el backend (normalize_contract_code): sin espacios,
+// en MAYÚSCULAS. Sirve para casar el N° de contrato del Excel con el contrato
+// registrado (contracts.code) del reporte operativo.
+const normContractKey = (v: unknown) => String(v ?? '').trim().replace(/\s+/g, '').toUpperCase();
 
 
 export default function ExecutiveView() {
@@ -25,6 +33,22 @@ export default function ExecutiveView() {
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [selectedContractClasses, setSelectedContractClasses] = useState<string[]>([]);
   const [selectedContractId, setSelectedContractId] = useState<string | null>(null);
+  // Reporte operativo (Control Doc) desde la API, para inyectar el estado de
+  // documentos/RFI/RNC/claims/OC en este Reporte Ejecutivo.
+  const [operational, setOperational] = useState<OperationalReport | null>(null);
+  useEffect(() => {
+    let alive = true;
+    fetchOperationalReport()
+      .then((r) => { if (alive) setOperational(r); })
+      .catch(() => { if (alive) setOperational(null); });
+    return () => { alive = false; };
+  }, []);
+  // Índice por código de contrato normalizado, para casar con el N° del Excel.
+  const operationalByCode = useMemo(() => {
+    const m = new Map<string, ContractOperational>();
+    for (const c of operational?.contracts || []) m.set(normContractKey(c.code), c);
+    return m;
+  }, [operational]);
   const [selectedStateFilter, setSelectedStateFilter] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -236,6 +260,8 @@ export default function ExecutiveView() {
 
   // Reusable contract detail card renderer (used in Dialog and inline print view)
   const renderContractDetailCard = (contractDetails: ConsolidatedContract, blockPrefix: string = '') => {
+    // Estado operativo de ESTE contrato (casado por N° de contrato normalizado).
+    const op = operationalByCode.get(normContractKey(contractDetails.contractId));
     const parent = getParentInfo(contractDetails.items);
     const guarantees = getGroupGuarantees(contractDetails.items);
     const adelanto = getGroupAdelanto(contractDetails.items);
@@ -350,6 +376,59 @@ export default function ExecutiveView() {
               ) : null;
             })()}
           </div>
+        </div>
+
+        {/* ============ BLOQUE Estado Operativo (Control Doc) ============ */}
+        <div className="px-4 py-3 border-b bg-blue-50/20">
+          <h4 className="text-sm font-medium text-foreground flex items-center gap-2 mb-2">
+            <FileCheck className="h-4 w-4 text-blue-600" />
+            Estado Operativo (Control Doc)
+          </h4>
+          {op ? (
+            <div className="space-y-2">
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-center">
+                {[
+                  { label: 'Docs pend.', value: opNum(op.docs_pend), sub: `${opNum(op.docs_atrasados)} atras.`, danger: opNum(op.docs_atrasados) > 0 },
+                  { label: 'RFI pend.', value: opNum(op.rfi_pend), sub: `${opNum(op.rfi_atrasados)} atras.`, danger: opNum(op.rfi_atrasados) > 0 },
+                  { label: 'RNC pend.', value: opNum(op.rnc_pend), sub: `${opNum(op.rnc_atrasados)} atras.`, danger: opNum(op.rnc_atrasados) > 0 },
+                  { label: 'Claims', value: `${opNum(op.claims_abiertos)}/${opNum(op.claims_total)}`, sub: 'abiertos', danger: false },
+                  { label: 'OC', value: opNum(op.co_total), sub: `${opNum(op.co_aprobadas)} aprob.`, danger: false },
+                  { label: 'OC aprob. $', value: opNum(op.co_monto_aprobado).toLocaleString('es-PE'), sub: `sol. ${opNum(op.co_monto_solicitado).toLocaleString('es-PE')}`, danger: false },
+                ].map((k) => (
+                  <div key={k.label} className="border rounded-md p-2 bg-background">
+                    <p className="text-[9px] text-muted-foreground uppercase tracking-wide">{k.label}</p>
+                    <p className={cn('text-sm font-bold font-mono', k.danger ? 'text-red-600' : '')}>{k.value}</p>
+                    <p className="text-[9px] text-muted-foreground">{k.sub}</p>
+                  </div>
+                ))}
+              </div>
+              {(Object.keys(op.claims_by_status || {}).length > 0 || Object.keys(op.co_by_status || {}).length > 0) && (
+                <div className="flex flex-wrap gap-3 text-[11px]">
+                  {Object.keys(op.claims_by_status || {}).length > 0 && (
+                    <div className="flex items-center gap-1 flex-wrap">
+                      <span className="text-muted-foreground">Claims:</span>
+                      {Object.entries(op.claims_by_status).map(([s, c]) => (
+                        <Badge key={s} variant="secondary" className="text-[10px]">{s}: {c}</Badge>
+                      ))}
+                    </div>
+                  )}
+                  {Object.keys(op.co_by_status || {}).length > 0 && (
+                    <div className="flex items-center gap-1 flex-wrap">
+                      <span className="text-muted-foreground">OC:</span>
+                      {Object.entries(op.co_by_status).map(([s, c]) => (
+                        <Badge key={s} variant="outline" className="text-[10px]">{s}: {c}</Badge>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              Este contrato no está registrado en el módulo Contratos, o su número no coincide con ninguno.
+              Vincúlalo en <span className="font-medium">Proyectos → Vínculos</span> para ver aquí sus documentos, claims y OC.
+            </p>
+          )}
         </div>
 
         {/* ============ BLOQUE 2: Detalle Contractual (Collapsible) ============ */}
@@ -981,6 +1060,50 @@ export default function ExecutiveView() {
           </Card>
         </div>
       </div>
+
+      {/* Estado Operativo (Control Doc): documentos, RFI/RNC, claims y OC por
+          contrato, desde la base de datos. Complementa las cifras financieras
+          del Excel de arriba. */}
+      {operational && (
+        <Card className="mb-8 border-l-4 border-l-blue-500">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <FileCheck className="h-5 w-5 text-blue-600" />
+              Estado Operativo (Control Doc)
+            </CardTitle>
+            <CardDescription>
+              Documentos, RFI/RNC, claims y órdenes de cambio consolidados por contrato (llave normalizada).
+              {opNum(operational.sin_contrato?.docs_total) + opNum(operational.sin_contrato?.claims_total) + opNum(operational.sin_contrato?.co_total) > 0 && (
+                <span className="ml-1 text-amber-600">
+                  Hay registros sin contrato vinculado — resuélvelos en Proyectos → Vínculos.
+                </span>
+              )}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
+              {[
+                { label: 'Docs pendientes', value: opNum(operational.totals.docs_pend), hint: `${opNum(operational.totals.docs_atrasados)} atrasados`, danger: opNum(operational.totals.docs_atrasados) > 0 },
+                { label: 'RFI pendientes', value: opNum(operational.totals.rfi_pend), hint: `${opNum(operational.totals.rfi_atrasados)} atrasados`, danger: opNum(operational.totals.rfi_atrasados) > 0 },
+                { label: 'RNC pendientes', value: opNum(operational.totals.rnc_pend), hint: `${opNum(operational.totals.rnc_atrasados)} atrasados`, danger: opNum(operational.totals.rnc_atrasados) > 0 },
+                { label: 'Claims abiertos', value: opNum(operational.totals.claims_abiertos), hint: `${opNum(operational.totals.claims_total)} en total` },
+                { label: 'Órd. de cambio', value: opNum(operational.totals.co_total), hint: `${opNum(operational.totals.co_aprobadas)} aprobadas` },
+                { label: 'OC solicitado', value: opNum(operational.totals.co_monto_solicitado).toLocaleString('es-PE'), hint: '' },
+                { label: 'OC aprobado', value: opNum(operational.totals.co_monto_aprobado).toLocaleString('es-PE'), hint: '' },
+              ].map((k) => (
+                <div key={k.label} className="border rounded-lg p-3 bg-blue-50/20">
+                  <p className="text-[10px] text-muted-foreground uppercase tracking-wide">{k.label}</p>
+                  <p className={cn('text-lg font-bold font-mono mt-1', k.danger ? 'text-red-600' : '')}>{k.value}</p>
+                  {k.hint && <p className="text-[10px] text-muted-foreground">{k.hint}</p>}
+                </div>
+              ))}
+            </div>
+            <p className="text-[11px] text-muted-foreground mt-2">
+              Haz clic en un contrato (tablas de abajo) para ver su estado operativo en la ficha.
+            </p>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Saldo de Provisiones Collapsible */}
       {totalProvisions > 0 && (
