@@ -74,4 +74,141 @@ router.get('/documents', async (req, res) => {
   }
 });
 
+// =========================================================================
+// Reporte EJECUTIVO CONSOLIDADO por contrato. Absorbe, para cada contrato
+// registrado, el estado operativo de sus documentos, claims y órdenes de
+// cambio — todo enganchado por la FK contract_id (la llave normalizada). Lo
+// que no está vinculado a ningún contrato se agrupa en "Sin contrato" para
+// que nada quede oculto.
+// =========================================================================
+
+// Documento pendiente = STATUS G distinto de "ATENDIDO"; atrasado = pendiente
+// y con días de atraso > 0 (vence 3 días después de FECHA).
+const DOC_PENDING = "UPPER(TRIM(COALESCE(status_g,''))) <> 'ATENDIDO'";
+const DOC_ATRASO = `CASE WHEN fecha IS NOT NULL THEN GREATEST(0, (CURRENT_DATE - (fecha + INTERVAL '${SLA_DAYS} day')::date)) ELSE 0 END`;
+
+// Cláusula de organización reutilizable para una tabla dada. El owner
+// (superadmin) ve todo; el resto queda confinado a su organización.
+function orgWhere(req, col = 'organization_id') {
+  const scoped = !(req.user && req.user.role === 'superadmin');
+  return {
+    scoped,
+    clause: scoped ? `${col} = $1` : 'TRUE',
+    params: scoped ? [req.user.organization_id] : [],
+  };
+}
+
+router.get('/executive', async (req, res) => {
+  try {
+    const { clause, params } = orgWhere(req);
+
+    // Agregados por contract_id (incluye la fila contract_id = NULL).
+    const docsAgg = `
+      SELECT contract_id,
+             COUNT(*)                                        AS docs_total,
+             COUNT(*) FILTER (WHERE ${DOC_PENDING})          AS docs_pend,
+             COUNT(*) FILTER (WHERE ${DOC_PENDING} AND ${DOC_ATRASO} > 0) AS docs_atrasados,
+             COALESCE(MAX((${DOC_ATRASO})) FILTER (WHERE ${DOC_PENDING}), 0) AS docs_max_atraso
+        FROM documents WHERE ${clause} GROUP BY contract_id`;
+
+    const claimsByStatus = `
+      SELECT contract_id,
+             COALESCE(NULLIF(TRIM(status),''), '(sin estado)') AS status,
+             COUNT(*) AS cnt
+        FROM claims WHERE ${clause} GROUP BY contract_id, 2`;
+    const claimsAgg = `
+      SELECT contract_id,
+             SUM(cnt)                                              AS claims_total,
+             SUM(cnt) FILTER (WHERE UPPER(status) <> 'CERRADO')    AS claims_abiertos,
+             jsonb_object_agg(status, cnt)                         AS claims_by_status
+        FROM cs GROUP BY contract_id`;
+
+    const coByStatus = `
+      SELECT contract_id,
+             COALESCE(NULLIF(TRIM(status),''), '(sin estado)') AS status,
+             COUNT(*) AS cnt,
+             SUM(COALESCE(monto_solicitado,0)) AS sol,
+             SUM(COALESCE(monto_aprobado,0))   AS apr
+        FROM change_orders WHERE ${clause} GROUP BY contract_id, 2`;
+    const coAgg = `
+      SELECT contract_id,
+             SUM(cnt)                                          AS co_total,
+             SUM(cnt) FILTER (WHERE UPPER(status) = 'APROBADA') AS co_aprobadas,
+             SUM(sol)                                          AS co_monto_solicitado,
+             SUM(apr)                                          AS co_monto_aprobado,
+             jsonb_object_agg(status, cnt)                     AS co_by_status
+        FROM cos GROUP BY contract_id`;
+
+    // Fila por contrato registrado.
+    const ctClause = req.user && req.user.role === 'superadmin' ? 'TRUE' : 'ct.organization_id = $1';
+    const perContract = await pool.query(
+      `WITH da AS (${docsAgg}),
+            cs AS (${claimsByStatus}), ca AS (${claimsAgg}),
+            cos AS (${coByStatus}),   coa AS (${coAgg})
+       SELECT ct.id, ct.code, ct.title, ct.status, ct.amount, ct.currency,
+              p.name AS project_name,
+              COALESCE(da.docs_total,0)       AS docs_total,
+              COALESCE(da.docs_pend,0)        AS docs_pend,
+              COALESCE(da.docs_atrasados,0)   AS docs_atrasados,
+              COALESCE(da.docs_max_atraso,0)  AS docs_max_atraso,
+              COALESCE(ca.claims_total,0)     AS claims_total,
+              COALESCE(ca.claims_abiertos,0)  AS claims_abiertos,
+              COALESCE(ca.claims_by_status,'{}'::jsonb) AS claims_by_status,
+              COALESCE(coa.co_total,0)        AS co_total,
+              COALESCE(coa.co_aprobadas,0)    AS co_aprobadas,
+              COALESCE(coa.co_monto_solicitado,0) AS co_monto_solicitado,
+              COALESCE(coa.co_monto_aprobado,0)   AS co_monto_aprobado,
+              COALESCE(coa.co_by_status,'{}'::jsonb) AS co_by_status
+         FROM contracts ct
+         LEFT JOIN projects p ON p.id = ct.project_id
+         LEFT JOIN da  ON da.contract_id  = ct.id
+         LEFT JOIN ca  ON ca.contract_id  = ct.id
+         LEFT JOIN coa ON coa.contract_id = ct.id
+        WHERE ${ctClause}
+        ORDER BY ct.code`,
+      params
+    );
+
+    // Bucket "Sin contrato": lo que quedó con contract_id NULL en cada módulo.
+    const sinContrato = await pool.query(
+      `WITH da AS (${docsAgg}),
+            cs AS (${claimsByStatus}), ca AS (${claimsAgg}),
+            cos AS (${coByStatus}),   coa AS (${coAgg})
+       SELECT
+         COALESCE((SELECT docs_total      FROM da  WHERE contract_id IS NULL), 0) AS docs_total,
+         COALESCE((SELECT docs_pend       FROM da  WHERE contract_id IS NULL), 0) AS docs_pend,
+         COALESCE((SELECT docs_atrasados  FROM da  WHERE contract_id IS NULL), 0) AS docs_atrasados,
+         COALESCE((SELECT claims_total    FROM ca  WHERE contract_id IS NULL), 0) AS claims_total,
+         COALESCE((SELECT claims_abiertos FROM ca  WHERE contract_id IS NULL), 0) AS claims_abiertos,
+         COALESCE((SELECT co_total        FROM coa WHERE contract_id IS NULL), 0) AS co_total`,
+      params
+    );
+
+    // Totales de la organización.
+    const rows = perContract.rows;
+    const sc = sinContrato.rows[0] || {};
+    const num = (v) => Number(v || 0);
+    const totals = rows.reduce((t, r) => ({
+      contracts: t.contracts + 1,
+      docs_total: t.docs_total + num(r.docs_total),
+      docs_pend: t.docs_pend + num(r.docs_pend),
+      docs_atrasados: t.docs_atrasados + num(r.docs_atrasados),
+      claims_total: t.claims_total + num(r.claims_total),
+      claims_abiertos: t.claims_abiertos + num(r.claims_abiertos),
+      co_total: t.co_total + num(r.co_total),
+      co_aprobadas: t.co_aprobadas + num(r.co_aprobadas),
+      co_monto_solicitado: t.co_monto_solicitado + num(r.co_monto_solicitado),
+      co_monto_aprobado: t.co_monto_aprobado + num(r.co_monto_aprobado),
+    }), {
+      contracts: 0, docs_total: 0, docs_pend: 0, docs_atrasados: 0,
+      claims_total: 0, claims_abiertos: 0, co_total: 0, co_aprobadas: 0,
+      co_monto_solicitado: 0, co_monto_aprobado: 0,
+    });
+
+    res.json({ sla_days: SLA_DAYS, contracts: rows, sin_contrato: sc, totals });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 module.exports = router;
