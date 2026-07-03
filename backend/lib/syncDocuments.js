@@ -112,29 +112,47 @@ function rowsFromWorkbook(buffer, sheetName) {
 // chocar con datos existentes) y no borra filas que ya no estén en el Excel.
 //
 // Estrategia de emparejamiento (en orden):
-//   1. transmittal + documento_nro  (ambos presentes) — match exacto
-//   2. transmittal solo, cuando el registro existente tiene documento_nro vacío
-//      y el Excel trae uno lleno → se rellena en lugar de insertar duplicado.
-//      Esto cubre el caso "la sync corrió antes de completar el campo".
+//   1. transmittal + documento_nro  (ambos presentes) — match exacto.
+//   2. transmittal + diferenciador, cuando el registro existente tiene
+//      documento_nro vacío y el Excel trae uno lleno → se rellena en lugar de
+//      insertar duplicado. Cubre el caso "la sync corrió antes de completar
+//      el campo". El diferenciador es ITEM si viene lleno, o si no
+//      DESCRIPCIÓN; no se usa transmittal solo porque un transmittal
+//      normalmente trae varias filas/documentos y eso fusionaría filas
+//      distintas entre sí. Si la fila no trae ITEM, DESCRIPCIÓN ni
+//      DOCUMENTO NRO, no hay nada confiable con qué correlacionarla: se
+//      inserta tal cual (se completará/fusionará en una sync posterior en
+//      cuanto tenga alguno de esos tres datos).
+function draftDifferentiator(item, descripcion) {
+  const it = String(item == null ? '' : item).trim();
+  if (it) return `item:${it}`;
+  const desc = String(descripcion == null ? '' : descripcion).trim();
+  if (desc) return `desc:${desc}`;
+  return null;
+}
+
 async function upsertRows(rows, orgId) {
   const stats = { total: rows.length, inserted: 0, updated: 0, skipped: 0, errors: [] };
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const keyOf = (t, d) => `${String(t).trim()}||${String(d == null ? '' : d).trim()}`;
-    const existing = new Map();       // clave completa  -> id
-    const draftByTransmittal = new Map(); // transmittal -> id (solo registros con documento_nro vacío)
+    const exactKeyOf = (t, d) => `${String(t).trim()}||${String(d == null ? '' : d).trim()}`;
+    const draftKeyOf = (t, diff) => `${String(t).trim()}||${diff}`;
+    const existing = new Map(); // exactKeyOf(transmittal, documento_nro) -> id
+    const drafts = new Map();   // draftKeyOf(transmittal, diferenciador) -> id (solo registros con documento_nro vacío)
     const orgCond = orgId == null ? 'organization_id IS NULL' : 'organization_id = $1';
     const { rows: cur } = await client.query(
-      `SELECT id, transmittal, documento_nro FROM documents WHERE ${orgCond}`,
+      `SELECT id, transmittal, item, documento_nro, descripcion FROM documents WHERE ${orgCond}`,
       orgId == null ? [] : [orgId]
     );
     for (const d of cur) {
-      existing.set(keyOf(d.transmittal, d.documento_nro), d.id);
       const docNro = String(d.documento_nro == null ? '' : d.documento_nro).trim();
-      if (docNro === '') {
-        const t = String(d.transmittal == null ? '' : d.transmittal).trim();
-        if (t) draftByTransmittal.set(t, d.id);
+      const t = String(d.transmittal == null ? '' : d.transmittal).trim();
+      if (docNro !== '') {
+        existing.set(exactKeyOf(d.transmittal, d.documento_nro), d.id);
+      } else if (t) {
+        const diff = draftDifferentiator(d.item, d.descripcion);
+        if (diff) drafts.set(draftKeyOf(t, diff), d.id);
       }
     }
 
@@ -144,18 +162,17 @@ async function upsertRows(rows, orgId) {
 
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i];
-      const key = keyOf(row.transmittal, row.documento_nro);
       const incomingDocNro = String(row.documento_nro == null ? '' : row.documento_nro).trim();
       const incomingTransmittal = String(row.transmittal == null ? '' : row.transmittal).trim();
+      const diff = draftDifferentiator(row.item, row.descripcion);
+      const draftKey = incomingTransmittal && diff ? draftKeyOf(incomingTransmittal, diff) : null;
       const extra = JSON.stringify(row.extra_data || {});
 
       // Resuelve el id del registro a actualizar, aplicando el fallback de merge:
-      // si no hay match exacto pero llega un documento_nro lleno y existe un
-      // "borrador" (mismo transmittal, documento_nro vacío), se usa ese id.
-      let matchId = existing.get(key);
-      if (matchId == null && incomingDocNro && incomingTransmittal) {
-        matchId = draftByTransmittal.get(incomingTransmittal);
-      }
+      // primero match exacto; si no hay y llega documento_nro lleno (o sigue
+      // vacío), se busca un "borrador" con el mismo transmittal + diferenciador.
+      let matchId = incomingDocNro ? existing.get(exactKeyOf(row.transmittal, row.documento_nro)) : null;
+      if (matchId == null && draftKey) matchId = drafts.get(draftKey);
 
       try {
         await client.query('SAVEPOINT sp');
@@ -172,8 +189,12 @@ async function upsertRows(rows, orgId) {
           vals.push(matchId);
           await client.query(`UPDATE documents SET ${sets.join(', ')} WHERE id = $${p}`, vals);
           // Actualiza los mapas para que corridas posteriores en el mismo batch usen la clave nueva.
-          existing.set(key, matchId);
-          if (incomingDocNro) draftByTransmittal.delete(incomingTransmittal);
+          if (incomingDocNro) {
+            existing.set(exactKeyOf(row.transmittal, row.documento_nro), matchId);
+            if (draftKey) drafts.delete(draftKey); // ya tiene documento_nro: deja de ser borrador
+          } else if (draftKey) {
+            drafts.set(draftKey, matchId);
+          }
           stats.updated++;
         } else {
           const insCols = ['organization_id'];
@@ -185,15 +206,18 @@ async function upsertRows(rows, orgId) {
             `INSERT INTO documents (${insCols.join(', ')}) VALUES (${ph.join(', ')}) RETURNING id`,
             insVals
           );
-          existing.set(key, ins[0].id); // evita doble inserción si el Excel repite la clave
-          if (!incomingDocNro && incomingTransmittal) draftByTransmittal.set(incomingTransmittal, ins[0].id);
+          if (incomingDocNro) {
+            existing.set(exactKeyOf(row.transmittal, row.documento_nro), ins[0].id);
+          } else if (draftKey) {
+            drafts.set(draftKey, ins[0].id); // evita doble inserción si el Excel repite la fila en el mismo batch
+          }
           stats.inserted++;
         }
         await client.query('RELEASE SAVEPOINT sp');
       } catch (e) {
         await client.query('ROLLBACK TO SAVEPOINT sp');
         stats.skipped++;
-        if (stats.errors.length < 50) stats.errors.push({ row: i + 1, key, error: e.message });
+        if (stats.errors.length < 50) stats.errors.push({ row: i + 1, transmittal: incomingTransmittal, documento_nro: incomingDocNro, error: e.message });
       }
     }
     await client.query('COMMIT');
