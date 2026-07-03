@@ -210,6 +210,7 @@ async function upsertContractsMaster({ buffer, orgId }) {
   const { sheet, projects, contracts } = parseContractsSheet(buffer);
   const stats = {
     sheet,
+    orgId: orgId == null ? null : orgId,
     projects: { total: projects.length, inserted: 0, updated: 0 },
     contracts: { total: contracts.length, inserted: 0, updated: 0, skipped: 0, linkedProject: 0, linkedContractor: 0 },
     errors: [],
