@@ -540,8 +540,6 @@ function Dashboard({ currentUser, onLogout }) {
     { value: '24', label: 'Últimas 24 horas' },
     { value: '48', label: 'Últimos 2 días' },
     { value: '72', label: 'Últimos 3 días' },
-    { value: '168', label: 'Últimos 7 días' },
-    { value: '720', label: 'Últimos 30 días' },
   ];
   // A doc "changed" whenever it was created or last edited; take the newer.
   const docRecency = (d) => {
