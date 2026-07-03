@@ -266,8 +266,9 @@ function Dashboard({ currentUser, onLogout }) {
   const [journeyFamilias, setJourneyFamilias] = useState(() => new Set());
   const [linkBusy, setLinkBusy] = useState(false);
   const [docFilters, setDocFilters] = useState({});
-  // Quick "recency" filter: keeps documents created/changed within the last N
-  // hours. Combines by AND with the other document filters (docFilters).
+  // Quick "recency" filter: keeps documents whose own FECHA (the date on the
+  // transmittal) falls within the last N days. Combines by AND with the other
+  // document filters (docFilters).
   const [docTimeFilter, setDocTimeFilter] = useState('');
   // Persisted custom order of the document filter segments (drag to reorder).
   const [filterOrder, setFilterOrder] = useState(() => {
@@ -523,35 +524,32 @@ function Dashboard({ currentUser, onLogout }) {
   // Quick filters for the Documents tab. Each is a dropdown built from the
   // distinct values present, so the user can narrow the register fast.
   const DOC_FILTER_FIELDS = [
-    { key: 'tipo_doc', label: 'TIPO DOC' },
     { key: 'familia', label: 'FAMILIA' },
     { key: 'n_contrato', label: 'Contrato' },
-    { key: 'ruc', label: 'RUC' },
     { key: 'status', label: 'STATUS' },
     { key: 'status_g', label: 'STATUS G' },
     { key: 'empresa', label: 'EMPRESA' },
     { key: 'transmittal', label: '# TRANSMITTAL' },
     { key: 'responsable', label: 'RESPONSABLE' },
   ];
-  // Quick "recency" filter options: how far back to look for docs that were
-  // registered or edited (based on the newer of created_at/updated_at).
+  // Quick "recency" filter options: how far back to look, in días naturales,
+  // usando la FECHA propia del documento (la que trae el transmittal) — no
+  // fechas internas de sincronización/registro.
   const DOC_TIME_FILTER_OPTIONS = [
     { value: '', label: 'Todo' },
-    { value: '24', label: 'Últimas 24 horas' },
-    { value: '48', label: 'Últimos 2 días' },
-    { value: '72', label: 'Últimos 3 días' },
+    { value: '1', label: 'Últimas 24 horas' },
+    { value: '2', label: 'Últimos 2 días' },
+    { value: '3', label: 'Últimos 3 días' },
   ];
-  // A doc "changed" whenever it was created or last edited; take the newer.
-  const docRecency = (d) => {
-    const created = d.created_at ? new Date(d.created_at).getTime() : NaN;
-    const updated = d.updated_at ? new Date(d.updated_at).getTime() : NaN;
-    return Math.max(created || 0, updated || 0) || null;
-  };
+  const MS_PER_DAY = 24 * 60 * 60 * 1000;
+  const dayIndexUTC = (ms) => Math.floor(ms / MS_PER_DAY);
   const withinDocTimeFilter = (d) => {
     if (!docTimeFilter) return true;
-    const ts = docRecency(d);
-    if (!ts) return false;
-    return Date.now() - ts <= Number(docTimeFilter) * 60 * 60 * 1000;
+    if (!d.fecha) return false;
+    const ts = new Date(d.fecha).getTime();
+    if (Number.isNaN(ts)) return false;
+    const daysAgo = dayIndexUTC(Date.now()) - dayIndexUTC(ts);
+    return daysAgo < Number(docTimeFilter);
   };
 
   // Filter fields laid out in the user's saved order. Unknown/new fields are
