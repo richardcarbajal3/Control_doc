@@ -49,7 +49,9 @@ export default function ExecutiveView() {
     for (const c of operational?.contracts || []) m.set(normContractKey(c.code), c);
     return m;
   }, [operational]);
-  const [selectedStateFilter, setSelectedStateFilter] = useState<string | null>(null);
+  // Estado: multi-select, se comporta como segmentación de datos (slicer) con
+  // la Clase — cada uno acota las opciones disponibles del otro.
+  const [selectedStates, setSelectedStates] = useState<string[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // Helper: classify raw ESTADO into main category using substring matching
@@ -72,20 +74,27 @@ export default function ExecutiveView() {
   // Extract unique contract classes (filtered by state if active)
   const availableContractClasses = useMemo(() => {
     const classes = new Set<string>();
-    const source = selectedStateFilter
-      ? consolidated.filter(c => {
-          const raw = c.state?.trim() || 'Sin Estado';
-          const main = getMainStateCategory(raw);
-          if (selectedStateFilter === 'EJECUCION' || selectedStateFilter === 'CERRADOS') return main === selectedStateFilter;
-          if (selectedStateFilter === 'FINIQUITO') return main === 'FINIQUITO';
-          return raw === selectedStateFilter;
-        })
+    const source = selectedStates.length > 0
+      ? consolidated.filter(c => selectedStates.includes(getMainStateCategory(c.state?.trim() || 'Sin Estado')))
       : consolidated;
     source.forEach(c => {
       c.items.forEach(i => { if (i.contractClass) classes.add(i.contractClass); });
     });
     return Array.from(classes).sort();
-  }, [consolidated, selectedStateFilter]);
+  }, [consolidated, selectedStates]);
+
+  // Estado: opciones disponibles (filtradas por clase si hay alguna
+  // seleccionada), para que Clase y Estado se acoten mutuamente como
+  // segmentación de datos (slicers cruzados).
+  const availableStates = useMemo(() => {
+    const states = new Set<string>();
+    const source = selectedContractClasses.length > 0
+      ? consolidated.filter(c => c.items.some(i => selectedContractClasses.includes(i.contractClass || '')))
+      : consolidated;
+    source.forEach(c => states.add(getMainStateCategory(c.state?.trim() || 'Sin Estado')));
+    const order = ['EJECUCION', 'FINIQUITO', 'CERRADOS'];
+    return order.filter(s => states.has(s));
+  }, [consolidated, selectedContractClasses]);
 
   // Auto-clear class selections that are no longer available when state filter changes
   useEffect(() => {
@@ -96,6 +105,16 @@ export default function ExecutiveView() {
       }
     }
   }, [availableContractClasses]);
+
+  // Auto-clear state selections that are no longer available when class filter changes
+  useEffect(() => {
+    if (selectedStates.length > 0) {
+      const valid = selectedStates.filter(s => availableStates.includes(s));
+      if (valid.length !== selectedStates.length) {
+        setSelectedStates(valid);
+      }
+    }
+  }, [availableStates]);
 
   const filteredByClassConsolidated = useMemo(() => {
     if (selectedContractClasses.length === 0) return consolidated;
@@ -131,26 +150,14 @@ export default function ExecutiveView() {
     return { mainCounts, finiquitoSubs };
   }, [filteredByClassConsolidated, selectedCategories, viewMode]);
 
-  // Apply state filter on top of class filter
+  // Apply state filter (multi-select) on top of class filter
   const filteredByStateConsolidated = useMemo(() => {
-    if (!selectedStateFilter) return filteredByClassConsolidated;
+    if (selectedStates.length === 0) return filteredByClassConsolidated;
     return filteredByClassConsolidated.filter(c => {
-      const raw = c.state?.trim() || 'Sin Estado';
-      const main = getMainStateCategory(raw);
-      // If the filter is a main category, match all contracts in that category
-      if (selectedStateFilter === 'EJECUCION' || selectedStateFilter === 'CERRADOS') {
-        return main === selectedStateFilter;
-      }
-      // If the filter is a specific sub-state within FINIQUITO
-      if (main === 'FINIQUITO') {
-        // If user selected "FINIQUITO" (main), show all finiquito contracts
-        if (selectedStateFilter === 'FINIQUITO') return true;
-        // If user selected a specific sub-state, match exactly
-        return raw === selectedStateFilter;
-      }
-      return false;
+      const main = getMainStateCategory(c.state?.trim() || 'Sin Estado');
+      return selectedStates.includes(main);
     });
-  }, [filteredByClassConsolidated, selectedStateFilter]);
+  }, [filteredByClassConsolidated, selectedStates]);
 
   // KPI source: use category-filtered contracts if categories are selected, otherwise use state-filtered
   const kpiSource = useMemo(() => {
@@ -205,11 +212,11 @@ export default function ExecutiveView() {
 
   // Build a set of contract IDs from the state-filtered consolidated list for filtering individual contracts
   const stateFilteredContractIds = useMemo(() => {
-    if (!selectedStateFilter) return null;
+    if (selectedStates.length === 0) return null;
     const ids = new Set<string>();
     filteredByStateConsolidated.forEach(c => ids.add(c.contractId));
     return ids;
-  }, [filteredByStateConsolidated, selectedStateFilter]);
+  }, [filteredByStateConsolidated, selectedStates]);
 
   // Chart Data: Investment by Type vs Group (Filtered by Class + State)
   const investmentMap = useMemo(() => {
@@ -809,6 +816,13 @@ export default function ExecutiveView() {
                 onSelectionChange={setSelectedContractClasses}
               />
 
+              <SlicerFilter
+                label="Estado:"
+                options={availableStates}
+                selected={selectedStates}
+                onSelectionChange={setSelectedStates}
+              />
+
               <div className="flex items-center gap-2 bg-muted p-1 rounded-lg">
                 <Button
                   variant={viewMode === "type" ? "default" : "ghost"}
@@ -885,12 +899,12 @@ export default function ExecutiveView() {
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-sm font-medium">
                   Estado ({filteredByClassConsolidated.length})
-                  {selectedStateFilter && (
+                  {selectedStates.length > 0 && (
                     <Button
                       variant="ghost"
                       size="sm"
                       className="h-5 ml-2 text-[10px] px-1.5 text-muted-foreground hover:text-foreground"
-                      onClick={() => setSelectedStateFilter(null)}
+                      onClick={() => setSelectedStates([])}
                     >
                       <FilterX className="h-3 w-3 mr-1" /> Limpiar
                     </Button>
@@ -902,11 +916,13 @@ export default function ExecutiveView() {
                 <div className="grid grid-cols-3 gap-1 text-center">
                   {(['EJECUCION', 'FINIQUITO', 'CERRADOS'] as const).map(mainState => {
                     const count = statusHierarchy.mainCounts[mainState] || 0;
-                    const isActive = selectedStateFilter === mainState;
+                    const isActive = selectedStates.includes(mainState);
                     return (
                       <div
                         key={mainState}
-                        onClick={() => setSelectedStateFilter(isActive ? null : mainState)}
+                        onClick={() => setSelectedStates(prev =>
+                          isActive ? prev.filter(s => s !== mainState) : [...prev, mainState]
+                        )}
                         className={cn(
                           "cursor-pointer rounded-md p-2 transition-all border",
                           isActive
