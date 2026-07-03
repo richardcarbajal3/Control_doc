@@ -376,6 +376,32 @@ body {
   min-height: 32px;
 }
 
+/* Icon-only toolbar buttons (lucide icons), same look language as the sidebar:
+   compact square, no visible label — the name only shows as a native tooltip
+   on hover via the `title` attribute. Frees up horizontal space in busy toolbars. */
+.btn-icon {
+  position: relative;
+  width: 34px;
+  padding: 0;
+  flex-shrink: 0;
+}
+.btn-icon-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: #dc2626;
+  color: #fff;
+  font-size: 0.62rem;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+  box-shadow: 0 0 0 1.5px #fff;
+}
+
 .btn-edit {
   background: #eff6ff;
   color: #1d4ed8;
