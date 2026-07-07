@@ -57,6 +57,23 @@ router.get('/:id', async (req, res) => {
     if (coc) cq += ` AND ${coc}`;
     const claimRes = await pool.query(cq, cParams);
     if (claimRes.rows.length === 0) return res.status(404).json({ error: 'Claim no encontrado' });
+    const claim = claimRes.rows[0];
+    let contract = null;
+    if (claim.contract_id) {
+      const { rows: contractRows } = await pool.query(
+        `SELECT ct.code, ct.title, ct.type, ct.amount, ct.currency,
+                ct.start_date, ct.end_date, ct.actual_end_date, ct.status,
+                ct.description,
+                contractor.razon_social AS contractor_name,
+                mandante.razon_social AS mandante_name
+           FROM contracts ct
+           LEFT JOIN companies contractor ON contractor.id = ct.contractor_id
+           LEFT JOIN companies mandante ON mandante.id = ct.mandante_id
+          WHERE ct.id = $1`,
+        [claim.contract_id]
+      );
+      contract = contractRows[0] || null;
+    }
     const docs = await pool.query(
       `SELECT d.*,
          (${PENDING_SQL}) AS is_pending,
@@ -67,7 +84,7 @@ router.get('/:id', async (req, res) => {
        ORDER BY d.fecha NULLS LAST, d.id`,
       [req.params.id]
     );
-    res.json({ ...claimRes.rows[0], documents: docs.rows });
+    res.json({ ...claim, contract, documents: docs.rows });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

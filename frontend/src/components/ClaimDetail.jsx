@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { getClaim, updateClaim, addDocToClaim, removeDocFromClaim } from '../api/claims';
 import { updateDocument } from '../api/documents';
 import { CLAIM_LINE_FIELDS } from '../lib/claimLineFields';
+import { buildClaimPrompt } from '../lib/claimPrompt';
 import ClaimTimeline from './ClaimTimeline';
 
 const DETAIL_POS_KEY = 'claimDetail.pos';
@@ -20,6 +21,7 @@ export default function ClaimDetail({ claim, allDocuments, onClose, onChanged, f
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [lineData, setLineData] = useState({});
+  const [copied, setCopied] = useState(false);
   const dragging = useRef(false);
   const [pos, setPos] = useState(() => {
     if (!floating) return { x: 0, y: 0 };
@@ -82,6 +84,15 @@ export default function ClaimDetail({ claim, allDocuments, onClose, onChanged, f
       onChanged?.();
     } catch (e) { setError(e.message); }
     finally { setBusy(false); }
+  };
+
+  const copyPrompt = async () => {
+    const prompt = buildClaimPrompt(data || claim);
+    try {
+      await navigator.clipboard.writeText(prompt);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch (e) { setError('No se pudo copiar al portapapeles'); }
   };
 
   const setField = (id, key, value) =>
@@ -193,6 +204,9 @@ export default function ClaimDetail({ claim, allDocuments, onClose, onChanged, f
       )}
 
       <div className="form-actions">
+        <button className="btn btn-secondary" onClick={copyPrompt} title="Arma un resumen del caso para pegar en ChatGPT, Claude, Gemini, etc.">
+          {copied ? '✓ Copiado' : '📋 Copiar prompt'}
+        </button>
         <button
           className={`btn ${isClosed ? 'btn-secondary' : 'btn-primary'}`}
           disabled={busy}
@@ -329,6 +343,9 @@ export default function ClaimDetail({ claim, allDocuments, onClose, onChanged, f
         )}
 
         <div className="form-actions">
+          <button className="btn btn-secondary" onClick={copyPrompt} title="Arma un resumen del caso para pegar en ChatGPT, Claude, Gemini, etc.">
+            {copied ? '✓ Copiado' : '📋 Copiar prompt'}
+          </button>
           <button
             className={`btn ${isClosed ? 'btn-secondary' : 'btn-primary'}`}
             disabled={busy}
