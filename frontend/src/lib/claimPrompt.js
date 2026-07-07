@@ -3,6 +3,7 @@
 // etc). La app NO llama a ningún proveedor de IA: solo ahorra el trabajo de
 // juntar y digitar la data del caso.
 import { CLAIM_LINE_FIELDS } from './claimLineFields';
+import { CLAIM_PENALTY_SECTIONS } from './claimPenaltyFields';
 
 function fmtDate(v) {
   if (!v) return '—';
@@ -34,6 +35,25 @@ export function buildClaimPrompt(data) {
   lines.push(`Estado: ${data.status || '—'}`);
   lines.push(`N° Contrato: ${data.n_contrato || '—'}`);
   if (data.description) lines.push(`Descripción: ${data.description}`);
+  lines.push('');
+
+  const extra = data.extra_data || {};
+  const missingImprescindibles = [];
+  lines.push('--- EVALUACIÓN DE PENALIDAD ---');
+  CLAIM_PENALTY_SECTIONS.forEach((section) => {
+    section.fields.forEach((f) => {
+      const value = String(extra[f.key] || '').trim();
+      if (value) {
+        lines.push(`${f.label}: ${value}`);
+      } else {
+        lines.push(`${f.label}: — (no especificado)`);
+        if (section.required) missingImprescindibles.push(f.label);
+      }
+    });
+  });
+  if (missingImprescindibles.length > 0) {
+    lines.push(`⚠ Falta información imprescindible: ${missingImprescindibles.join(', ')}.`);
+  }
   lines.push('');
 
   if (data.contract) {

@@ -91,13 +91,13 @@ router.get('/:id', async (req, res) => {
 });
 
 router.post('/', async (req, res) => {
-  const { code, title, type, n_contrato, status, description } = req.body;
+  const { code, title, type, n_contrato, status, description, extra_data } = req.body;
   if (!title || !title.trim()) return res.status(400).json({ error: 'El título es requerido' });
   try {
     const result = await pool.query(
-      `INSERT INTO claims (code, title, type, n_contrato, status, description, organization_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-      [code || null, title.trim(), type || 'Otro', n_contrato || null, status || 'Abierto', description || null, actorOrgId(req)]
+      `INSERT INTO claims (code, title, type, n_contrato, status, description, organization_id, extra_data)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb) RETURNING *`,
+      [code || null, title.trim(), type || 'Otro', n_contrato || null, status || 'Abierto', description || null, actorOrgId(req), JSON.stringify(extra_data || {})]
     );
     await resolveContractIds(pool, actorOrgId(req)).catch(() => {});
     res.status(201).json(result.rows[0]);
@@ -107,12 +107,12 @@ router.post('/', async (req, res) => {
 });
 
 router.put('/:id', async (req, res) => {
-  const { code, title, type, n_contrato, status, description } = req.body;
+  const { code, title, type, n_contrato, status, description, extra_data } = req.body;
   if (!title || !title.trim()) return res.status(400).json({ error: 'El título es requerido' });
   try {
-    const params = [code || null, title.trim(), type, n_contrato || null, status, description || null, req.params.id];
-    let q = `UPDATE claims SET code=$1, title=$2, type=$3, n_contrato=$4, status=$5, description=$6, updated_at=NOW()
-       WHERE id=$7`;
+    const params = [code || null, title.trim(), type, n_contrato || null, status, description || null, JSON.stringify(extra_data || {}), req.params.id];
+    let q = `UPDATE claims SET code=$1, title=$2, type=$3, n_contrato=$4, status=$5, description=$6, extra_data=$7::jsonb, updated_at=NOW()
+       WHERE id=$8`;
     const oc = orgCond(req, params, 'organization_id');
     if (oc) q += ` AND ${oc}`;
     q += ' RETURNING *';

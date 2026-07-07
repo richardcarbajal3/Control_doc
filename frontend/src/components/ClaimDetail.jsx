@@ -3,6 +3,7 @@ import { getClaim, updateClaim, addDocToClaim, removeDocFromClaim } from '../api
 import { updateDocument } from '../api/documents';
 import { CLAIM_LINE_FIELDS } from '../lib/claimLineFields';
 import { buildClaimPrompt } from '../lib/claimPrompt';
+import { countImprescindiblesCompletos } from '../lib/claimPenaltyFields';
 import ClaimTimeline from './ClaimTimeline';
 
 const DETAIL_POS_KEY = 'claimDetail.pos';
@@ -110,6 +111,7 @@ export default function ClaimDetail({ claim, allDocuments, onClose, onChanged, f
   };
 
   const docs = data?.documents || [];
+  const { completos: reqCompletos, total: reqTotal } = countImprescindiblesCompletos(data?.extra_data);
   const [view, setView] = useState('timeline'); // 'timeline' | 'table'
 
   const startDrag = (e) => {
@@ -235,6 +237,11 @@ export default function ClaimDetail({ claim, allDocuments, onClose, onChanged, f
               </span>
             )}
             {isClosed && <span className="pill pill-danger" style={{ marginLeft: '0.3rem', fontSize: '0.7rem' }}>Cerrado</span>}
+            {data && (
+              <span className={`pill ${reqCompletos === reqTotal ? 'pill-ok' : 'pill-warn'}`} style={{ marginLeft: '0.3rem', fontSize: '0.7rem' }}>
+                Imprescindibles {reqCompletos}/{reqTotal}
+              </span>
+            )}
           </span>
           <span className="claim-dock-ctls">
             <button type="button" className="dock-ctl" onClick={onClose} title="Cerrar detalle">✕</button>
@@ -257,6 +264,11 @@ export default function ClaimDetail({ claim, allDocuments, onClose, onChanged, f
         <p className="import-help">
           {data?.type} · Contrato {data?.n_contrato || '—'} · Estado {data?.status}
           {isClosed && <span className="pill pill-danger" style={{ marginLeft: '0.5rem' }}>Cerrado — no acepta más documentos</span>}
+          {data && (
+            <span className={`pill ${reqCompletos === reqTotal ? 'pill-ok' : 'pill-warn'}`} style={{ marginLeft: '0.5rem' }}>
+              Imprescindibles {reqCompletos}/{reqTotal}
+            </span>
+          )}
         </p>
         {data?.description && <p className="ficha-desc">{data.description}</p>}
 
