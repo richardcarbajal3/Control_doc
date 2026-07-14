@@ -24,10 +24,39 @@ const opNum = (v: unknown) => Number(v || 0);
 // registrado (contracts.code) del reporte operativo.
 const normContractKey = (v: unknown) => String(v ?? '').trim().replace(/\s+/g, '').toUpperCase();
 
+// Etiqueta canónica para categorías de inversión (Tipo/Grupo). Los registros
+// sin categorizar llegan como '', null o un guion "-"; se muestran como
+// "Sin clasificar" para que la categoría sea explícita y accionable.
+const UNCLASSIFIED = 'Sin clasificar';
+const catLabel = (v: unknown) => {
+  const s = String(v ?? '').trim();
+  return !s || s === '-' ? UNCLASSIFIED : s;
+};
+
+// Formateo de moneda USD que evita "-$0": los saldos que se redondean a cero
+// desde flotantes ligeramente negativos deben mostrarse como "$0", nunca "-$0".
+const usd = (n: number, decimals = 0) => {
+  const factor = 10 ** decimals;
+  let v = Math.round((Number(n) || 0) * factor) / factor;
+  if (v === 0) v = 0; // colapsa el cero negativo (-0) a 0 positivo
+  return v.toLocaleString('en-US', {
+    style: 'currency', currency: 'USD',
+    minimumFractionDigits: decimals, maximumFractionDigits: decimals,
+  });
+};
+
+// Etiquetas de KPI que ya se muestran como tarjetas principales (Inversión
+// Total, Pagado, Custodia = Retención + Garantías). Se ocultan de "Indicadores
+// adicionales" para no duplicar la misma cifra en dos lugares.
+const REDUNDANT_KPI_LABELS = new Set(['Monto Total', 'Total Pagado', 'Retención Total', 'Garantías Total']);
+
 
 export default function ExecutiveView() {
   const contracts = useAppStore(s => s.contracts);
   const consolidated = useAppStore(s => s.consolidated);
+  // Fecha del último snapshot de datos cargado, para dar contexto temporal al
+  // reporte ("Datos actualizados: ...").
+  const lastUpdated = useAppStore(s => s.lastUpdated);
   const configuredKpis = useKpiConfigStore(s => getEffectiveKpis(s));
   const [viewMode, setViewMode] = useState<"type" | "group">("type");
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
@@ -129,8 +158,8 @@ export default function ExecutiveView() {
       ? filteredByClassConsolidated.filter(c =>
           c.items.some(item => {
             const key = viewMode === "type"
-              ? (item.investmentType || 'Otros')
-              : (item.investmentGroup || 'Sin Grupo');
+              ? catLabel(item.investmentType)
+              : catLabel(item.investmentGroup);
             return selectedCategories.includes(key);
           })
         )
@@ -166,8 +195,8 @@ export default function ExecutiveView() {
     return filteredByStateConsolidated.filter(c =>
       c.items.some(item => {
         const key = viewMode === "type"
-          ? (item.investmentType || 'Otros')
-          : (item.investmentGroup || 'Sin Grupo');
+          ? catLabel(item.investmentType)
+          : catLabel(item.investmentGroup);
         return selectedCategories.includes(key);
       })
     );
@@ -178,6 +207,8 @@ export default function ExecutiveView() {
   // Suma de Retención (Pagos) + Garantías (Cartas Fianza)
   const totalRetentionAndGuarantees = kpiSource.reduce((acc, c) => acc + c.totalRetention + c.totalGuarantees, 0);
   const totalProvisions = kpiSource.reduce((acc, c) => acc + c.totalExecuted, 0);
+  // % de presupuesto ejecutado (pagado / contratado) — contexto comparativo.
+  const percentExecuted = totalInvestment > 0 ? (totalPaid / totalInvestment) * 100 : 0;
 
   // Provisions detail per contract for the collapsible table
   const provisionsDetail = useMemo(() => {
@@ -202,7 +233,9 @@ export default function ExecutiveView() {
     // Specialized-source KPIs (from E_ sheets)
     const allEntries = kpiSource.flatMap(c => c.items.flatMap(i => i.specializedData));
     const specializedKpis = allEntries.length > 0 ? computeExecutiveKpis(allEntries, configuredKpis) : [];
-    return [...contractKpis, ...specializedKpis];
+    // Oculta los KPIs que ya aparecen como tarjetas principales (evita mostrar
+    // Inversión Total / Pagado / Retención / Garantías dos veces).
+    return [...contractKpis, ...specializedKpis].filter(k => !REDUNDANT_KPI_LABELS.has(k.label));
   }, [kpiSource, configuredKpis]);
 
 
@@ -270,8 +303,8 @@ export default function ExecutiveView() {
       if (stateFilteredContractIds && !stateFilteredContractIds.has(c.contractId)) return acc;
 
       const key = viewMode === "type"
-        ? (c.investmentType || 'Otros')
-        : (c.investmentGroup || 'Sin Grupo');
+        ? catLabel(c.investmentType)
+        : catLabel(c.investmentGroup);
       acc[key] = (acc[key] || 0) + c.amount;
       return acc;
     }, {} as Record<string, number>);
@@ -287,8 +320,8 @@ export default function ExecutiveView() {
         // Check if any addendum in this contract matches ANY of the selected categories
         return c.items.some(item => {
            const key = viewMode === "type"
-            ? (item.investmentType || 'Otros')
-            : (item.investmentGroup || 'Sin Grupo');
+            ? catLabel(item.investmentType)
+            : catLabel(item.investmentGroup);
            return selectedCategories.includes(key);
         });
       });
@@ -740,13 +773,24 @@ export default function ExecutiveView() {
   const isBlockOpen = (blockId: string) => !collapsedBlocks[blockId]; // open by default
 
   const [selectedMonth, setSelectedMonth] = useState<string | null>(null);
+  // Controles del gráfico "Pagos por Mes": agrupación temporal, rango de años
+  // y escala logarítmica para que los picos grandes no aplasten los meses
+  // pequeños.
+  const [paymentsGrouping, setPaymentsGrouping] = useState<'month' | 'quarter' | 'year'>('month');
+  const [paymentsFromYear, setPaymentsFromYear] = useState<string>('');
+  const [paymentsToYear, setPaymentsToYear] = useState<string>('');
+  const [paymentsLogScale, setPaymentsLogScale] = useState<boolean>(false);
+  // Al cambiar la granularidad o el rango, la barra seleccionada deja de existir.
+  useEffect(() => { setSelectedMonth(null); }, [paymentsGrouping, paymentsFromYear, paymentsToYear]);
 
-  // Monthly payments aggregation with contract-level detail
-  // Responds to class, state, AND category selection from pie chart
-  const { monthlyPaymentsData, monthlyPaymentsDetail } = useMemo(() => {
-    const monthMap: Record<string, { month: string; monto: number }> = {};
+  // Payments aggregation with contract-level detail.
+  // Responds to class, state, AND category selection from pie chart, plus the
+  // temporal grouping (mes/trimestre/año) and the year-range filter.
+  const { monthlyPaymentsData, monthlyPaymentsDetail, paymentsYears } = useMemo(() => {
+    const bucketMap: Record<string, { month: string; monto: number; sortKey: string }> = {};
     const detailMap: Record<string, { contractId: string; description: string; company: string; monto: number }[]> = {};
     const MONTH_NAMES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+    const yearsSeen = new Set<string>();
 
     let contractsToUse = selectedContractClasses.length > 0
       ? contracts.filter(c => selectedContractClasses.includes(c.contractClass || ''))
@@ -760,14 +804,17 @@ export default function ExecutiveView() {
         filteredByStateConsolidated
           .filter(c => c.items.some(item => {
             const key = viewMode === "type"
-              ? (item.investmentType || 'Otros')
-              : (item.investmentGroup || 'Sin Grupo');
+              ? catLabel(item.investmentType)
+              : catLabel(item.investmentGroup);
             return selectedCategories.includes(key);
           }))
           .map(c => c.contractId)
       );
       contractsToUse = contractsToUse.filter(c => categoryContractIds.has(c.contractId));
     }
+
+    const fromY = paymentsFromYear ? parseInt(paymentsFromYear, 10) : null;
+    const toY = paymentsToYear ? parseInt(paymentsToYear, 10) : null;
 
     contractsToUse.forEach(c => {
       c.paymentsList.forEach(p => {
@@ -776,13 +823,35 @@ export default function ExecutiveView() {
         if (parts.length !== 3) return;
         const monthIdx = parseInt(parts[1], 10) - 1;
         const year = parts[2];
-        if (isNaN(monthIdx) || monthIdx < 0 || monthIdx > 11) return;
-        const key = `${year}-${String(monthIdx + 1).padStart(2, '0')}`;
-        const label = `${MONTH_NAMES[monthIdx]} ${year}`;
-        if (!monthMap[key]) {
-          monthMap[key] = { month: label, monto: 0 };
+        const yearNum = parseInt(year, 10);
+        if (isNaN(monthIdx) || monthIdx < 0 || monthIdx > 11 || isNaN(yearNum)) return;
+        yearsSeen.add(year);
+        // Year-range filter (inclusive). Se aplica después de registrar el año
+        // en yearsSeen para que los selectores del rango sigan ofreciéndolo.
+        if (fromY !== null && yearNum < fromY) return;
+        if (toY !== null && yearNum > toY) return;
+
+        // Clave y etiqueta según la granularidad elegida.
+        let key: string;
+        let label: string;
+        let sortKey: string;
+        if (paymentsGrouping === 'year') {
+          key = year;
+          label = year;
+          sortKey = year;
+        } else if (paymentsGrouping === 'quarter') {
+          const q = Math.floor(monthIdx / 3) + 1;
+          key = `${year}-Q${q}`;
+          label = `Q${q} ${year}`;
+          sortKey = `${year}-${q}`;
+        } else {
+          key = `${year}-${String(monthIdx + 1).padStart(2, '0')}`;
+          label = `${MONTH_NAMES[monthIdx]} ${year}`;
+          sortKey = key;
         }
-        monthMap[key].monto += p.monto;
+
+        if (!bucketMap[key]) bucketMap[key] = { month: label, monto: 0, sortKey };
+        bucketMap[key].monto += p.monto;
         if (!detailMap[key]) detailMap[key] = [];
         detailMap[key].push({
           contractId: c.contractId,
@@ -793,12 +862,13 @@ export default function ExecutiveView() {
       });
     });
 
-    const sorted = Object.entries(monthMap).sort(([a], [b]) => a.localeCompare(b));
+    const sorted = Object.entries(bucketMap).sort(([, a], [, b]) => a.sortKey.localeCompare(b.sortKey));
     return {
-      monthlyPaymentsData: sorted.map(([key, v]) => ({ ...v, key })),
+      monthlyPaymentsData: sorted.map(([key, v]) => ({ month: v.month, monto: v.monto, key })),
       monthlyPaymentsDetail: detailMap,
+      paymentsYears: Array.from(yearsSeen).sort(),
     };
-  }, [contracts, selectedContractClasses, stateFilteredContractIds, selectedCategories, viewMode, filteredByStateConsolidated]);
+  }, [contracts, selectedContractClasses, stateFilteredContractIds, selectedCategories, viewMode, filteredByStateConsolidated, paymentsGrouping, paymentsFromYear, paymentsToYear]);
 
   // Aggregate detail by contract for selected month (enriched with cumulative progress)
   const selectedMonthDetail = useMemo(() => {
@@ -857,6 +927,12 @@ export default function ExecutiveView() {
             <div className="flex flex-col">
               <h2 className="text-2xl font-heading font-bold text-foreground leading-tight">Reporte Ejecutivo</h2>
               <span className="text-xs text-muted-foreground print:hidden">Visión estratégica de la cartera de contratos</span>
+              {lastUpdated && (
+                <span className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                  <Clock className="h-3 w-3" />
+                  Datos actualizados: {lastUpdated.toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' })}
+                </span>
+              )}
             </div>
             <Button
               variant="outline"
@@ -910,6 +986,24 @@ export default function ExecutiveView() {
             </div>
           </div>
 
+          {/* Resumen de segmentación: cuántos contratos quedan visibles y un
+              único botón para limpiar todos los filtros a la vez. */}
+          <div className="flex flex-wrap items-center gap-2 text-xs print:hidden">
+            <span className="text-muted-foreground">
+              Mostrando <span className="font-semibold text-foreground">{kpiSource.length}</span> de {consolidated.length} contratos
+            </span>
+            {hasActiveFilters && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-6 px-2 text-[11px] text-muted-foreground hover:text-foreground"
+                onClick={() => { setSelectedContractClasses([]); setSelectedStates([]); setSelectedCategories([]); }}
+              >
+                <FilterX className="h-3 w-3 mr-1" /> Limpiar filtros
+              </Button>
+            )}
+          </div>
+
           {selectedCategories.length > 0 && (
             <div className="flex items-center gap-2 text-xs print:text-lg text-primary font-medium print:font-bold">
               <Activity className="h-3.5 w-3.5 print:h-5 print:w-5" />
@@ -929,7 +1023,7 @@ export default function ExecutiveView() {
               </CardHeader>
               <CardContent className="p-3 pt-0">
                 <div className="text-2xl font-bold font-mono tracking-tight">
-                  {totalInvestment.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })}
+                  {usd(totalInvestment)}
                 </div>
                 <p className="text-[11px] text-muted-foreground mt-0.5">Monto contratado (Sin IGV)</p>
               </CardContent>
@@ -944,10 +1038,15 @@ export default function ExecutiveView() {
               </CardHeader>
               <CardContent className="p-3 pt-0">
                 <div className="text-2xl font-bold font-mono tracking-tight text-green-600">
-                  {totalPaid.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })}
+                  {usd(totalPaid)}
                 </div>
-                <p className="text-[11px] text-muted-foreground mt-0.5">
-                  Pagado (Sin IGV)
+                <p className="text-[11px] text-muted-foreground mt-0.5 flex items-center gap-1.5">
+                  <span>Pagado (Sin IGV)</span>
+                  {totalInvestment > 0 && (
+                    <span className="inline-flex items-center rounded-full bg-green-100 px-1.5 py-0.5 text-[10px] font-semibold text-green-700">
+                      {percentExecuted.toFixed(1)}% del presupuesto
+                    </span>
+                  )}
                 </p>
               </CardContent>
             </Card>
@@ -961,7 +1060,7 @@ export default function ExecutiveView() {
               </CardHeader>
               <CardContent className="p-3 pt-0">
                 <div className="text-2xl font-bold font-mono tracking-tight text-orange-600">
-                  {totalRetentionAndGuarantees.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })}
+                  {usd(totalRetentionAndGuarantees)}
                 </div>
                 <p className="text-[11px] text-muted-foreground mt-0.5">Retenciones + Cartas Fianza</p>
               </CardContent>
@@ -1024,7 +1123,7 @@ export default function ExecutiveView() {
                     <p className="text-[10px] text-muted-foreground uppercase tracking-wide truncate" title={kpi.label}>{kpi.label}</p>
                     <p className="text-base font-bold font-mono tracking-tight mt-0.5">
                       {kpi.format === 'currency'
-                        ? (kpi.value as number).toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: kpi.decimals })
+                        ? usd(kpi.value as number, kpi.decimals)
                         : kpi.format === 'percent'
                         ? `${(kpi.value as number).toFixed(kpi.decimals)}%`
                         : (kpi.value as number).toLocaleString('es-PE', { minimumFractionDigits: kpi.decimals, maximumFractionDigits: kpi.decimals })}
@@ -1200,6 +1299,29 @@ export default function ExecutiveView() {
                 </div>
               ))}
             </div>
+            {/* Advertencia de fiabilidad: si el 100% de los documentos
+                pendientes figura como atrasado, es probable que se trate de
+                registros históricos (FECHA anterior al SLA de {sla} días) más
+                que de un atraso operativo real. Se señala en vez de mostrar la
+                cifra alarmante sin contexto. */}
+            {(() => {
+              const t = operationalTotals ?? operational.totals;
+              const pend = opNum(t.docs_pend);
+              const atras = opNum(t.docs_atrasados);
+              if (pend > 0 && atras === pend) {
+                return (
+                  <div className="mt-2 flex items-start gap-1.5 rounded-md border border-amber-300 bg-amber-50/60 px-2.5 py-1.5 text-[11px] text-amber-700">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                    <span>
+                      El 100% de los documentos pendientes aparece como atrasado. Suele deberse a
+                      registros históricos (con FECHA anterior al SLA de {opNum(operational.sla_days)} días),
+                      no necesariamente a un atraso real. Verifica el mapeo de fechas antes de accionar sobre esta cifra.
+                    </span>
+                  </div>
+                );
+              }
+              return null;
+            })()}
             <p className="text-[11px] text-muted-foreground mt-2">
               Haz clic en un contrato (tablas de abajo) para ver su estado operativo en la ficha.
             </p>
@@ -1282,7 +1404,7 @@ export default function ExecutiveView() {
                     <Banknote className="h-5 w-5 text-green-600" />
                     Pagos por Mes
                   </CardTitle>
-                  <CardDescription className="text-left">Selecciona una barra para ver el detalle de pagos del mes</CardDescription>
+                  <CardDescription className="text-left">Selecciona una barra para ver el detalle de pagos del periodo</CardDescription>
                 </div>
               </button>
             </CollapsibleTrigger>
@@ -1294,6 +1416,77 @@ export default function ExecutiveView() {
           </CardHeader>
           <CollapsibleContent>
           <CardContent>
+            {/* Controles: granularidad temporal, rango de años y escala log
+                para que los meses pequeños sean legibles frente a los picos. */}
+            <div className="mb-3 flex flex-wrap items-center gap-2 print:hidden">
+              <div className="flex items-center gap-1 rounded-lg border bg-background p-1 shadow-sm">
+                {([
+                  { id: 'month', label: 'Mes' },
+                  { id: 'quarter', label: 'Trimestre' },
+                  { id: 'year', label: 'Año' },
+                ] as const).map(opt => (
+                  <Button
+                    key={opt.id}
+                    variant={paymentsGrouping === opt.id ? 'default' : 'ghost'}
+                    size="sm"
+                    className="h-7 text-xs"
+                    onClick={() => setPaymentsGrouping(opt.id)}
+                  >
+                    {opt.label}
+                  </Button>
+                ))}
+              </div>
+
+              {paymentsYears.length > 0 && (
+                <div className="flex items-center gap-1.5 text-xs">
+                  <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
+                  <label className="sr-only" htmlFor="pagos-desde">Año desde</label>
+                  <select
+                    id="pagos-desde"
+                    aria-label="Año desde"
+                    value={paymentsFromYear}
+                    onChange={(e) => setPaymentsFromYear(e.target.value)}
+                    className="h-7 rounded-md border bg-background px-1.5 text-xs"
+                  >
+                    <option value="">Desde</option>
+                    {paymentsYears.map(y => <option key={y} value={y}>{y}</option>)}
+                  </select>
+                  <span className="text-muted-foreground">—</span>
+                  <label className="sr-only" htmlFor="pagos-hasta">Año hasta</label>
+                  <select
+                    id="pagos-hasta"
+                    aria-label="Año hasta"
+                    value={paymentsToYear}
+                    onChange={(e) => setPaymentsToYear(e.target.value)}
+                    className="h-7 rounded-md border bg-background px-1.5 text-xs"
+                  >
+                    <option value="">Hasta</option>
+                    {paymentsYears.map(y => <option key={y} value={y}>{y}</option>)}
+                  </select>
+                  {(paymentsFromYear || paymentsToYear) && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 px-1.5 text-[11px] text-muted-foreground"
+                      onClick={() => { setPaymentsFromYear(''); setPaymentsToYear(''); }}
+                    >
+                      <FilterX className="h-3 w-3 mr-1" /> Rango
+                    </Button>
+                  )}
+                </div>
+              )}
+
+              <Button
+                variant={paymentsLogScale ? 'default' : 'outline'}
+                size="sm"
+                className="h-7 text-xs ml-auto"
+                aria-pressed={paymentsLogScale}
+                onClick={() => setPaymentsLogScale(v => !v)}
+                title="Escala logarítmica: comprime los picos para que los montos pequeños sean visibles"
+              >
+                Escala log
+              </Button>
+            </div>
             <div className="h-[300px]">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={monthlyPaymentsData} margin={{ top: 10, right: 30, left: 20, bottom: 40 }}>
@@ -1308,6 +1501,9 @@ export default function ExecutiveView() {
                   <YAxis
                     tick={{ fontSize: 11 }}
                     tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`}
+                    scale={paymentsLogScale ? 'log' : 'auto'}
+                    domain={paymentsLogScale ? [1, 'dataMax'] : [0, 'dataMax']}
+                    allowDataOverflow={paymentsLogScale}
                   />
                   <Tooltip
                     contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}
@@ -1315,7 +1511,7 @@ export default function ExecutiveView() {
                       Number(value).toLocaleString('en-US', { style: 'currency', currency: 'USD' }),
                       'Pagado'
                     ]}
-                    labelFormatter={(label) => `Mes: ${label}`}
+                    labelFormatter={(label) => `Periodo: ${label}`}
                   />
                   <Bar
                     dataKey="monto"
