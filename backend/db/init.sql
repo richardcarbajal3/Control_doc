@@ -247,6 +247,13 @@ INSERT INTO claim_documents (claim_id, document_id, organization_id)
 SELECT claim_id, id, organization_id FROM documents WHERE claim_id IS NOT NULL
 ON CONFLICT DO NOTHING;
 
+-- La PK (claim_id, document_id) no sirve para buscar por document_id solo.
+-- El listado de Documentos hace ese lookup por cada fila (para saber a qué
+-- claims está vinculada), así que sin este índice es un escaneo completo de
+-- claim_documents por cada documento: se vuelve más lento a medida que
+-- crecen ambas tablas.
+CREATE INDEX IF NOT EXISTS idx_claim_documents_document_id ON claim_documents (document_id);
+
 -- =========================================================================
 -- Configuración global de la autosincronización del Excel de documentos.
 -- Una sola fila (id = 1). El admin la edita desde la web app: enlace de
