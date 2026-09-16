@@ -151,9 +151,9 @@ export default function SyncSettings({ isOwner, onClose }) {
       <div className="modal modal-wide">
         <h2>Sincronización de documentos</h2>
         <p style={{ color: 'var(--text-secondary)', marginBottom: '1rem', fontSize: '0.9rem' }}>
-          Pega el enlace del Excel en SharePoint. El sistema lo lee automáticamente cada 15 minutos
-          (08:00–18:00, lun–sáb) y actualiza el registro de Documentos. También puedes forzar una
-          sincronización ahora con el botón de abajo.
+          Pega el enlace del Excel en SharePoint. Si la autosincronización automática del servidor
+          está activa, lo lee cada hora (08:00–18:00, lun–sáb) y actualiza el registro de Documentos.
+          También puedes forzar una sincronización ahora con el botón de abajo.
         </p>
         {error && <div className="form-error">{error}</div>}
         <form onSubmit={handleSave}>
@@ -185,7 +185,7 @@ export default function SyncSettings({ isOwner, onClose }) {
           )}
           <div className="form-group" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <input id="sync_enabled" type="checkbox" checked={!!cfg.sync_enabled} onChange={(e) => set('sync_enabled', e.target.checked)} style={{ width: 'auto' }} />
-            <label htmlFor="sync_enabled" style={{ margin: 0 }}>Sincronización automática activada (cada 15 min)</label>
+            <label htmlFor="sync_enabled" style={{ margin: 0 }}>Sincronización automática activada (cada hora)</label>
           </div>
 
           <ResultBanner result={result} />
@@ -194,10 +194,10 @@ export default function SyncSettings({ isOwner, onClose }) {
           <hr style={{ border: 'none', borderTop: '1px solid var(--border, #ddd)', margin: '1.5rem 0 1rem' }} />
           <h3 style={{ margin: '0 0 0.25rem' }}>Sincronización de contratos (Análisis)</h3>
           <p style={{ color: 'var(--text-secondary)', marginBottom: '1rem', fontSize: '0.9rem' }}>
-            Pega el enlace del Excel de contratos en SharePoint. El sistema lo descarga en el mismo
-            horario (cada 15 min, 08:00–18:00, lun–sáb) y la pestaña 📊 Análisis lo carga sola,
-            sin subirlo a mano. Se procesa con la llave CONTRATO+ADENDA (hojas Contratos, Pagos, SAP,
-            Provisiones, Garantías…).
+            Pega el enlace del Excel de contratos en SharePoint. Si la autosincronización automática
+            del servidor está activa, lo descarga en el mismo horario (cada hora, 08:00–18:00, lun–sáb)
+            y la pestaña 📊 Análisis lo carga sola, sin subirlo a mano. Se procesa con la llave
+            CONTRATO+ADENDA (hojas Contratos, Pagos, SAP, Provisiones, Garantías…).
           </p>
           <div className="form-group">
             <label>Enlace del Excel de Contratos en SharePoint (compartir archivo)</label>
@@ -212,7 +212,7 @@ export default function SyncSettings({ isOwner, onClose }) {
           </div>
           <div className="form-group" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <input id="sync_contracts_enabled" type="checkbox" checked={!!cfg.sync_contracts_enabled} onChange={(e) => set('sync_contracts_enabled', e.target.checked)} style={{ width: 'auto' }} />
-            <label htmlFor="sync_contracts_enabled" style={{ margin: 0 }}>Sincronización automática de contratos activada (cada 15 min)</label>
+            <label htmlFor="sync_contracts_enabled" style={{ margin: 0 }}>Sincronización automática de contratos activada (cada hora)</label>
           </div>
           <button type="button" className="btn btn-secondary" onClick={handleSyncContractsNow} disabled={contractsSyncing || !cfg.sync_contracts_share_url}>
             {contractsSyncing ? 'Sincronizando contratos…' : '🔄 Sincronizar contratos ahora'}
