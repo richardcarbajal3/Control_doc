@@ -1,17 +1,23 @@
-// Programador de la autosincronización. Corre cada 15 min en la ventana
+// Programador de la autosincronización. Corre una vez por hora en la ventana
 // 08:00–18:00 (hora de Lima), de lunes a sábado. Se ejecuta dentro del propio
 // proceso web (no requiere cron externo). La configuración (enlace, hoja,
 // organización, activado) vive en la BD (app_settings) y la edita el admin
 // desde la web. La sincronización es idempotente (upsert), así que un reinicio
 // o una corrida doble no causan daño.
+//
+// SYNC_AUTO_ENABLED=false (o ausente) apaga el cron por completo -> no se
+// registra ningún job y no se toca la BD hasta que se ponga en 'true'. El
+// botón "Sincronizar ahora" (POST /api/sync, /api/sync/contracts) sigue
+// funcionando siempre, sin depender de este interruptor.
 
 const cron = require('node-cron');
 const { syncFromConfig, saveLastRun } = require('./syncDocuments');
 const { syncContractsFromConfig, saveContractsLastRun } = require('./syncContracts');
 
 const TIMEZONE = process.env.SYNC_TZ || 'America/Lima';
-// *:00/:15/:30/:45 de 08 a 17, más 18:00 en punto -> última corrida 18:00.
-const EXPRESSIONS = ['*/15 8-17 * * 1-6', '0 18 * * 1-6'];
+const AUTO_ENABLED = process.env.SYNC_AUTO_ENABLED === 'true';
+// Una corrida en punto cada hora, de 08:00 a 18:00.
+const EXPRESSIONS = ['0 8-18 * * 1-6'];
 
 let running = false; // evita solapamiento si una corrida se demora
 let lastResult = null; // último resultado en memoria (también se persiste en BD)
@@ -67,11 +73,15 @@ async function runContractsOnce(trigger = 'cron', { ignoreEnabled = false } = {}
 }
 
 function startScheduler() {
+  if (!AUTO_ENABLED) {
+    console.log('[sync] Autosincronización PAUSADA (SYNC_AUTO_ENABLED != "true"). "Sincronizar ahora" sigue disponible.');
+    return;
+  }
   for (const expr of EXPRESSIONS) {
     cron.schedule(expr, () => { runOnce('cron'); }, { timezone: TIMEZONE });
     cron.schedule(expr, () => { runContractsOnce('cron'); }, { timezone: TIMEZONE });
   }
-  console.log(`[sync] Programado cada 15 min, 08:00–18:00 ${TIMEZONE}, lun–sáb (documentos + contratos, configurable desde la web)`);
+  console.log(`[sync] Programado cada hora, 08:00–18:00 ${TIMEZONE}, lun–sáb (documentos + contratos, configurable desde la web)`);
 }
 
 function getLastResult() {
