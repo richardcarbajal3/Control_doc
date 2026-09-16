@@ -92,4 +92,7 @@ function getLastContractsResult() {
   return lastContractsResult;
 }
 
-module.exports = { startScheduler, runOnce, getLastResult, runContractsOnce, getLastContractsResult };
+module.exports = {
+  startScheduler, runOnce, getLastResult, runContractsOnce, getLastContractsResult,
+  isAutoEnabled: () => AUTO_ENABLED,
+};

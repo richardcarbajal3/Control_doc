@@ -150,6 +150,19 @@ export default function SyncSettings({ isOwner, onClose }) {
     <div className="modal-overlay">
       <div className="modal modal-wide">
         <h2>Sincronización de documentos</h2>
+        {cfg.auto_enabled ? (
+          <div className="form-error" style={{ marginBottom: '1rem' }}>
+            🟢 Autosincronización del servidor: <strong>ACTIVA</strong>. El cron corre cada hora
+            (08:00–18:00, lun–sáb) y consume recursos de la base de datos aunque nadie esté usando la app.
+          </div>
+        ) : (
+          <div style={{ background: 'var(--bg-secondary)', borderRadius: '6px', padding: '0.6rem 0.9rem', marginBottom: '1rem', fontSize: '0.85rem' }}>
+            🔒 Autosincronización del servidor: <strong>PAUSADA</strong>. No corre ningún cron automático
+            ni se descarga nada en segundo plano — no consume cuota de Neon. Los checkboxes de abajo
+            no tienen efecto mientras esté así; solo importarán si algún día se reactiva desde Railway
+            (variable <code>SYNC_AUTO_ENABLED</code>). "Sincronizar ahora" sigue funcionando siempre, a mano.
+          </div>
+        )}
         <p style={{ color: 'var(--text-secondary)', marginBottom: '1rem', fontSize: '0.9rem' }}>
           Pega el enlace del Excel en SharePoint. Si la autosincronización automática del servidor
           está activa, lo lee cada hora (08:00–18:00, lun–sáb) y actualiza el registro de Documentos.

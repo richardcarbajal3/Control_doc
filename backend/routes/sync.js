@@ -13,7 +13,7 @@
 const { Router } = require('express');
 const { pool } = require('../db');
 const { requireAuth, requireRole } = require('../middleware/auth');
-const { runOnce, getLastResult, runContractsOnce } = require('../lib/scheduler');
+const { runOnce, getLastResult, runContractsOnce, isAutoEnabled } = require('../lib/scheduler');
 const { getStoredContractsFile } = require('../lib/syncContracts');
 
 const router = Router();
@@ -27,7 +27,7 @@ router.get('/config', async (req, res) => {
               updated_at
          FROM app_settings WHERE id = 1`
     );
-    res.json(rows[0] || {});
+    res.json({ ...(rows[0] || {}), auto_enabled: isAutoEnabled() });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -59,7 +59,7 @@ router.put('/config', async (req, res) => {
       [sync_share_url || null, sync_sheet, orgId, sync_enabled,
        sync_contracts_share_url || null, sync_contracts_enabled]
     );
-    res.json(rows[0]);
+    res.json({ ...rows[0], auto_enabled: isAutoEnabled() });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
